@@ -12,6 +12,7 @@ import type { Career } from './season.ts';
 import { RACE_KEY, clearRace } from './raceSave.ts';
 import { REPLAYS_KEY, clearReplays } from './replays.ts';
 import { browserStorage, readJson, readText, remove, saveWithRoom, writeText } from './store.ts';
+import type { KeyValue } from './store.ts';
 
 const TEAMS_KEY = 'pitwall.teams.v1';
 const CAREER_KEY = 'pitwall.career.v2';
@@ -89,9 +90,20 @@ export function loadCareer(teams: readonly TeamDef[]): SaveResult {
   return parseSave(readText(CAREER_KEY), readText(OLD_CAREER_KEY), teams);
 }
 
-/** Saves the career; when storage is full, this season's replays and then the race in progress are cleared to make room. */
-export function saveCareer(career: Career): void {
-  saveWithRoom(browserStorage(), CAREER_KEY, JSON.stringify(career), [REPLAYS_KEY, RACE_KEY]);
+/**
+ * Saves the career; when storage is full, this season's replays and then the race in progress are cleared to
+ * make room. False if the browser still did not keep it.
+ */
+export function saveCareer(career: Career, kv: KeyValue | null = browserStorage()): boolean {
+  return saveWithRoom(kv, CAREER_KEY, JSON.stringify(career), [REPLAYS_KEY, RACE_KEY]);
+}
+
+/**
+ * Whether a change to this storage key, made in another tab, changes the season or the teams. A null key means
+ * the other tab cleared storage.
+ */
+export function isSaveKey(key: string | null): boolean {
+  return key === null || key === CAREER_KEY || key === OLD_CAREER_KEY || key === TEAMS_KEY;
 }
 
 export function clearCareer(): void {

@@ -100,9 +100,10 @@ export function RaceScreen({ config, onFinish, replay, start, onProgress }: Prop
   pauseRef.current = pauseForMoments && !replay;
   momentRef.current = moment;
 
-  // A finished race is the career's to keep, so it is never reported.
+  // Once the result is handed to the career, the race is the career's to keep and is never reported again.
+  const handedOverRef = useRef(false);
   const saveProgress = useCallback(() => {
-    if (sim.phase !== 'finished') progressRef.current?.(sim, stepsRef.current);
+    if (!handedOverRef.current) progressRef.current?.(sim, stepsRef.current);
   }, [sim]);
 
   // Main loop: advance the sim in fixed steps, render every animation frame.
@@ -307,7 +308,13 @@ export function RaceScreen({ config, onFinish, replay, start, onProgress }: Prop
           </button>
         ) : (
           done && (
-            <button className="btn primary" onClick={() => onFinish(sim)}>
+            <button
+              className="btn primary"
+              onClick={() => {
+                handedOverRef.current = true;
+                onFinish(sim);
+              }}
+            >
               Results
             </button>
           )

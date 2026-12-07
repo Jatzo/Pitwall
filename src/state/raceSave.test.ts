@@ -86,13 +86,21 @@ describe('race in progress', () => {
     assert.equal(resumeRace({ ...save, record: { ...save.record, trackId: 'no-such-track' } }, teams), null);
   });
 
-  it('is never saved once the race is finished', () => {
+  it('keeps a race that has reached the flag, and brings it back finished rather than part-way', () => {
     const kv = fakeStorage();
     const cfg = config();
-    const sim = raceTo(cfg, Infinity);
-    assert.equal(sim.phase, 'finished');
-    assert.equal(saveRace(career, cfg, sim, 1, kv), false);
-    assert.equal(kv.getItem(RACE_KEY), null);
+    const sim = new RaceSim(cfg);
+    sim.start();
+    const feed = new CommandFeed(sim, []);
+    let steps = 0;
+    for (; sim.phase === 'racing'; steps++) feed.step(STEP_S);
+    assert.equal(saveRace(career, cfg, sim, steps, kv), true);
+    const save = loadRace(career, kv);
+    assert.ok(save);
+    const resumed = resumeRace(save, teams);
+    assert.ok(resumed, 'the finished race resumes');
+    assert.equal(resumed.sim.phase, 'finished');
+    assert.deepEqual(resumed.sim.results(), sim.results());
   });
 
   it('gives way to the career: replays go first, then the race, when storage is full', () => {

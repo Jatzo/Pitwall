@@ -4,6 +4,7 @@
  * save the game does not understand is reported rather than quietly replaced.
  */
 
+import { TRACKS } from '../data/tracks.ts';
 import type { TeamDef } from '../engine/types.ts';
 import { AREAS, emptyDevelopment } from './development.ts';
 import { startingMoney } from './finance.ts';
@@ -32,10 +33,13 @@ function readRows(rows: unknown, needDriver: boolean): Raw[] | null {
   return rows as Raw[];
 }
 
+/** A circuit the game has. No circuit has been renamed, so a save naming any other is damaged. */
+const isTrackId = (v: unknown): boolean => typeof v === 'string' && TRACKS.some((t) => t.id === v);
+
 function readResults(results: unknown, needDriver: boolean): Raw[] | null {
   if (!Array.isArray(results)) return null;
   for (const race of results) {
-    if (!isObject(race) || typeof race.trackId !== 'string' || readRows(race.rows, needDriver) === null) return null;
+    if (!isObject(race) || !isTrackId(race.trackId) || readRows(race.rows, needDriver) === null) return null;
   }
   return results as Raw[];
 }
@@ -44,7 +48,7 @@ function readResults(results: unknown, needDriver: boolean): Raw[] | null {
 function readCommon(raw: Raw, teams: readonly TeamDef[], needDriver: boolean): { reason: string } | { results: Raw[] } {
   if (!isInt(raw.seed, 0)) return { reason: DAMAGED };
   if (typeof raw.playerTeamId !== 'string' || !teams.some((t) => t.id === raw.playerTeamId)) return { reason: 'its team is not on the grid' };
-  if (!Array.isArray(raw.calendar) || !raw.calendar.every((id) => typeof id === 'string')) return { reason: DAMAGED };
+  if (!Array.isArray(raw.calendar) || !raw.calendar.every(isTrackId)) return { reason: DAMAGED };
   const results = readResults(raw.results, needDriver);
   if (!results) return { reason: DAMAGED };
   return { results };

@@ -82,6 +82,13 @@ describe('save migration', () => {
     assert.equal(result.status, 'unreadable');
   });
 
+  it('refuses a save that names a circuit the game does not have, rather than failing on the hub', () => {
+    const calendar = parseSave(null, JSON.stringify({ ...v1, calendar: ['nowhere', ...v1.calendar.slice(1)] }), teams);
+    assert.deepEqual(calendar, { status: 'unreadable', reason: 'the data is damaged' });
+    const result = parseSave(null, JSON.stringify({ ...v1, results: [{ ...v1.results[0], trackId: 'nowhere' }, ...v1.results.slice(1)] }), teams);
+    assert.deepEqual(result, { status: 'unreadable', reason: 'the data is damaged' });
+  });
+
   it('refuses broken data rather than starting over quietly', () => {
     for (const text of ['{not json', '42', '{"version":1}', JSON.stringify({ ...v1, results: 'x' }), JSON.stringify({ ...v1, results: [{ rows: [{ carId: 5 }] }] }), JSON.stringify({ ...v1, version: 2, season: 1, roundsBefore: 0, results: [], finance: { balance: 'lots', ledger: [] } }), JSON.stringify({ ...v1, version: 2, season: 1, roundsBefore: 0, results: [], drivers: [{ driverId: 'aurora-0', salary: 0.3, seasonsLeft: 1 }, { driverId: 'aurora-0', salary: 0.3, seasonsLeft: 1 }] }), JSON.stringify({ ...v1, version: 2, season: 1, roundsBefore: 0, results: [], development: { gains: { wings: 3 }, projects: [], delivered: [] } }), JSON.stringify({ ...v1, version: 2, season: 1, roundsBefore: 0, results: [], sponsor: { name: 'X', tier: 'safe', base: 1, bonus: 1, season: 1, fromRound: 0, objective: { kind: 'topN', n: 0 } } }), JSON.stringify({ ...v1, version: 2, season: 1, roundsBefore: 0, results: [], difficulty: 'brutal' })]) {
       assert.equal(parseSave(null, text, teams).status, 'unreadable', text.slice(0, 40));

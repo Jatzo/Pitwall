@@ -111,6 +111,17 @@ export interface AnalyseOptions {
   alreadyUsed?: readonly Compound[];
 }
 
+/**
+ * The plan with stop `i` moved to `lap`, held to a whole lap from `min` to `max`, and the stops put back in lap
+ * order. Unchanged when the lap is not a number, or when no lap is left to stop on (`min` above `max`).
+ */
+export function setStopLap(plan: StrategyPlan, i: number, lap: number, min: number, max: number): StrategyPlan {
+  if (min > max || !Number.isFinite(lap)) return plan;
+  const held = Math.min(max, Math.max(min, Math.round(lap)));
+  const stops = plan.stops.map((s, k) => (k === i ? { ...s, lap: held } : s)).sort((a, b) => a.lap - b.lap);
+  return { ...plan, stops };
+}
+
 /** Break a strategy into stints and flag problems (illegal, too long, out of order). */
 export function analysePlan(
   plan: StrategyPlan,

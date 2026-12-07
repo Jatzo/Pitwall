@@ -39,11 +39,10 @@ export function raceCheck(sim: RaceSim): number {
 const roundOf = (career: Career) => career.results.length;
 
 /**
- * Saves the race; false if it could not be kept. Never makes room by clearing anything else, and never
- * saves a finished race, which the career already holds.
+ * Saves the race; false if it could not be kept. Never makes room by clearing anything else. A race at the
+ * flag is kept too, until its result is taken into the career, so a page closed on the finish comes back to it.
  */
 export function saveRace(career: Career, config: RaceConfig, sim: RaceSim, steps: number, kv: KeyValue | null = browserStorage()): boolean {
-  if (sim.phase === 'finished') return false;
   const save: RaceSave = {
     version: 1,
     careerSeed: career.seed,

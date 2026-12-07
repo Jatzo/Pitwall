@@ -7,7 +7,7 @@ import type { ScoredRow } from './engine/scoring.ts';
 import type { RaceConfig, RaceSim } from './engine/race.ts';
 import type { CommandLog } from './engine/replay.ts';
 import type { Difficulty, TeamDef } from './engine/types.ts';
-import { clearCareer, loadCareer, loadTeams, resetTeams, saveCareer, saveTeams } from './state/storage.ts';
+import { clearCareer, isSaveKey, loadCareer, loadTeams, resetTeams, saveCareer, saveTeams } from './state/storage.ts';
 import { clearRace, loadRace, resumeRace, saveRace } from './state/raceSave.ts';
 import { checkReplay, clearReplays, loadReplay, replayConfig, replayRecord, replayRounds, saveReplay } from './state/replays.ts';
 import { deliverProjects, startProject } from './state/development.ts';
@@ -27,7 +27,7 @@ import { TeamEditor } from './ui/TeamEditor.tsx';
 import { TeamHQ } from './ui/TeamHQ.tsx';
 import { TeamLogo } from './ui/TeamLogo.tsx';
 import { WeekendHub } from './ui/WeekendHub.tsx';
-import type { RaceSetup } from './ui/WeekendHub.tsx';
+import type { RaceSetup, WeekendDraft } from './ui/WeekendHub.tsx';
 import { cssVar } from './ui/colour.ts';
 import { DIFFICULTY_LEVELS, difficultyName } from './ui/difficulty.ts';
 import jatzoMark from './assets/jatzo-mark.png';
@@ -48,6 +48,8 @@ interface MenuProps {
   career: Career | null;
   /** Why the saved season could not be read, if it could not. */
   saveProblem: string | null;
+  /** Why the season shown is not the one this tab had, or null. */
+  notice: string | null;
   /** A race was left part-way, and Continue goes back to it. */
   raceSaved: boolean;
   onNew: (teamId: string, difficulty: Difficulty) => void;
@@ -55,7 +57,7 @@ interface MenuProps {
   onTeams: () => void;
 }
 
-function Menu({ teams, career, saveProblem, raceSaved, onNew, onContinue, onTeams }: MenuProps) {
+function Menu({ teams, career, saveProblem, notice, raceSaved, onNew, onContinue, onTeams }: MenuProps) {
   const [pick, setPick] = useState(teams[0].id);
   const [level, setLevel] = useState<Difficulty>('medium');
   const savedTeam = career ? teams.find((t) => t.id === career.playerTeamId) : undefined;
@@ -68,6 +70,8 @@ function Menu({ teams, career, saveProblem, raceSaved, onNew, onContinue, onTeam
           pit wall while every car circulates the track. All teams, drivers and circuits are fictional.
         </p>
       </div>
+
+      {notice && <div className="warnbox">{notice}</div>}
 
       {saveProblem && (
         <div className="warnbox">
@@ -160,13 +164,39 @@ export function App() {
   const [saved] = useState(() => loadCareer(teams));
   const [career, setCareer] = useState<Career | null>(saved.status === 'ok' ? saved.career : null);
   const [saveProblem, setSaveProblem] = useState<string | null>(saved.status === 'unreadable' ? saved.reason : null);
+  // True while the browser is refusing to keep the season. Every save of the career sets it.
+  const [unsaved, setUnsaved] = useState(false);
+  const keepCareer = (next: Career) => setUnsaved(!saveCareer(next));
   // A season moved up from an older save is written in the current format at once; the old copy stays as a backup.
   useEffect(() => {
-    if (saved.status === 'ok') saveCareer(saved.career);
+    if (saved.status === 'ok') setUnsaved(!saveCareer(saved.career));
   }, [saved]);
   const [screen, setScreen] = useState<Screen>({ name: 'menu' });
-  // The grid as it races, with the career laid over the editor's teams. It changes only when either does,
-  // so a weekend already under way keeps its qualifying.
+  // The hub's choices for the coming race, kept here so a trip to Team HQ or the calendar keeps them.
+  const [weekend, setWeekend] = useState<WeekendDraft | null>(null);
+
+  // Another tab that changes the season or the teams wins: this tab reads the save again, without writing to
+  // it, and goes back to the menu, so it never saves over the other tab's progress with its own older copy.
+  const [tabNotice, setTabNotice] = useState<string | null>(null);
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (!isSaveKey(e.key)) return;
+      const nextTeams = loadTeams();
+      const loaded = loadCareer(nextTeams);
+      setTeams(nextTeams);
+      setCareer(loaded.status === 'ok' ? loaded.career : null);
+      setSaveProblem(loaded.status === 'unreadable' ? loaded.reason : null);
+      setWeekend(null);
+      setScreen({ name: 'menu' });
+      setTabNotice('This season was changed in another tab, so this tab has loaded the latest save.');
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+  useEffect(() => {
+    if (screen.name !== 'menu') setTabNotice(null);
+  }, [screen.name]);
+  // The grid as it races, with the career laid over the editor's teams.
   const racing = useMemo(() => (career ? effectiveTeams(teams, career) : teams), [teams, career]);
   // Seats in the player's team that a signed free agent holds, which the editor shows but does not edit.
   const heldBy: Record<string, string> = {};
@@ -196,13 +226,14 @@ export function App() {
       weather: setup.weather,
       difficulty: career.difficulty,
     };
+    setWeekend(null);
     setScreen({ name: 'race', config, key: Date.now() });
   };
 
   // Every change to the career is saved at once: a finished race and every decision in Team HQ.
   const commit = (next: Career) => {
     setCareer(next);
-    saveCareer(next);
+    keepCareer(next);
   };
 
   const finishRace = (sim: RaceSim) => {
@@ -255,12 +286,13 @@ export function App() {
           teams={teams}
           career={career}
           saveProblem={saveProblem}
+          notice={tabNotice}
           raceSaved={!!career && loadRace(career) !== null}
           onNew={(teamId, difficulty) => {
             clearCareer();
             setSaveProblem(null);
             const c = newCareer(teamId, teams, undefined, difficulty);
-            saveCareer(c);
+            keepCareer(c);
             setCareer(c);
             setScreen({ name: 'hub' });
           }}
@@ -274,6 +306,8 @@ export function App() {
         <WeekendHub
           career={career}
           teams={racing}
+          draft={weekend}
+          onDraft={setWeekend}
           onStart={startRace}
           onCalendar={() => setScreen({ name: 'calendar', back: 'hub' })}
           onHQ={() => setScreen({ name: 'hq' })}
@@ -376,6 +410,11 @@ export function App() {
           </button>
         )}
       </header>
+      {unsaved && (
+        <div className="warnbox" role="alert">
+          This browser is not keeping your progress. It will be lost when the page closes.
+        </div>
+      )}
       {body}
     </div>
   );

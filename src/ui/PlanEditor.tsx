@@ -1,4 +1,5 @@
-import { analysePlan } from '../engine/insights.ts';
+import { useState } from 'react';
+import { analysePlan, setStopLap } from '../engine/insights.ts';
 import type { AnalyseOptions } from '../engine/insights.ts';
 import type { WearRates } from '../engine/strategy.ts';
 import { COMPOUNDS, DRY_COMPOUNDS } from '../engine/tyres.ts';
@@ -47,18 +48,47 @@ export function CompoundSelect({
   );
 }
 
+/**
+ * A stop's lap. What is typed stays as typed until the box is left (or Enter is pressed), so a lap can be typed
+ * one digit at a time; only then is it held to the race and the stops put in order.
+ */
+function LapField({ lap, min, max, onCommit }: { lap: number; min: number; max: number; onCommit: (lap: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft !== null && draft.trim() !== '') onCommit(Number(draft));
+    setDraft(null);
+  };
+  return (
+    <input
+      type="number"
+      className="num"
+      style={{ width: 62 }}
+      min={min}
+      max={max}
+      value={draft ?? lap}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur();
+      }}
+    />
+  );
+}
+
 export function PlanEditor({ plan, totalLaps, rates, onChange, lockStart, opts, minStopLap = 1, onSuggest, startOptions }: Props) {
   const report = analysePlan(plan, totalLaps, rates, opts);
   const span = Math.max(1, totalLaps - (opts?.fromLap ?? 1) + 1);
 
-  const setStop = (i: number, patch: Partial<{ lap: number; compound: Compound }>) => {
-    const stops = plan.stops.map((s, k) => (k === i ? { ...s, ...patch } : s));
-    onChange({ ...plan, stops });
+  const maxStopLap = totalLaps - 1;
+  const setCompound = (i: number, compound: Compound) => {
+    onChange({ ...plan, stops: plan.stops.map((s, k) => (k === i ? { ...s, compound } : s)) });
   };
   const addStop = () => {
-    const last = plan.stops[plan.stops.length - 1];
-    const lap = Math.min(totalLaps - 1, Math.max(minStopLap, last ? last.lap + 8 : Math.round(totalLaps / 2)));
-    onChange({ ...plan, stops: [...plan.stops, { lap, compound: plan.stops.length % 2 === 0 ? 'H' : 'M' }] });
+    const latest = Math.max(0, ...plan.stops.map((s) => s.lap));
+    const lap = latest ? latest + 8 : Math.round(totalLaps / 2);
+    const compound: Compound = plan.stops.length % 2 === 0 ? 'H' : 'M';
+    const added = { ...plan, stops: [...plan.stops, { lap, compound }] };
+    onChange(setStopLap(added, added.stops.length - 1, lap, minStopLap, maxStopLap));
   };
 
   return (
@@ -88,17 +118,9 @@ export function PlanEditor({ plan, totalLaps, rates, onChange, lockStart, opts, 
           <span className="muted" style={{ width: 52 }}>Stop {i + 1}</span>
           <label className="row" style={{ gap: 4 }}>
             <span className="muted small">lap</span>
-            <input
-              type="number"
-              className="num"
-              style={{ width: 62 }}
-              min={minStopLap}
-              max={totalLaps - 1}
-              value={s.lap}
-              onChange={(e) => setStop(i, { lap: Math.max(minStopLap, Math.min(totalLaps - 1, Math.round(Number(e.target.value) || minStopLap))) })}
-            />
+            <LapField lap={s.lap} min={minStopLap} max={maxStopLap} onCommit={(lap) => onChange(setStopLap(plan, i, lap, minStopLap, maxStopLap))} />
           </label>
-          <CompoundSelect value={s.compound} onChange={(c) => setStop(i, { compound: c })} />
+          <CompoundSelect value={s.compound} onChange={(c) => setCompound(i, c)} />
           <span className="muted num small">
             {report.stints[i + 1] ? `${report.stints[i + 1].laps} laps, ~${Math.round(report.stints[i + 1].endWear * 100)}%` : ''}
           </span>
@@ -109,7 +131,7 @@ export function PlanEditor({ plan, totalLaps, rates, onChange, lockStart, opts, 
       ))}
 
       <div className="row wrap">
-        <button className="btn small" type="button" onClick={addStop} disabled={plan.stops.length >= 4}>
+        <button className="btn small" type="button" onClick={addStop} disabled={plan.stops.length >= 4 || minStopLap > maxStopLap}>
           Add stop
         </button>
         {onSuggest && (

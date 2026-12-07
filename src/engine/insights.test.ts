@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { defaultTeams } from '../data/teams.ts';
 import { TRACKS } from '../data/tracks.ts';
-import { rejoinEstimate } from './insights.ts';
+import { rejoinEstimate, setStopLap } from './insights.ts';
 import { runQualifying } from './qualifying.ts';
 import { RaceSim } from './race.ts';
 import { TUNING } from './tuning.ts';
+import type { StrategyPlan } from './types.ts';
 
 /** A race run to mid-distance with no incidents, so the order is settled. */
 function midRace(): RaceSim {
@@ -47,5 +48,27 @@ describe('rejoin estimate', () => {
     const car = sim.standings()[0];
     const running = sim.cars.filter((c) => c.status === 'running').length;
     assert.equal(rejoinEstimate(sim, car, 1e6), running);
+  });
+});
+
+describe('moving a planned stop', () => {
+  const plan: StrategyPlan = { startCompound: 'M', stops: [{ lap: 10, compound: 'H' }, { lap: 20, compound: 'S' }] };
+
+  it('puts the stops back in lap order when one is moved past another', () => {
+    assert.deepEqual(setStopLap(plan, 0, 25, 1, 29).stops, [
+      { lap: 20, compound: 'S' },
+      { lap: 25, compound: 'H' },
+    ]);
+  });
+
+  it('holds a stop to the laps that can still be planned, on a whole lap', () => {
+    assert.equal(setStopLap(plan, 1, 99, 1, 29).stops[1].lap, 29);
+    assert.deepEqual(setStopLap(plan, 1, 0, 5, 29).stops[0], { lap: 5, compound: 'S' });
+    assert.equal(setStopLap(plan, 0, 12.6, 1, 29).stops[0].lap, 13);
+  });
+
+  it('leaves the plan alone when no lap is left to stop on, or the lap is not a number', () => {
+    assert.equal(setStopLap(plan, 0, 27, 29, 28), plan);
+    assert.equal(setStopLap(plan, 0, Number.NaN, 1, 29), plan);
   });
 });

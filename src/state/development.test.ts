@@ -144,6 +144,18 @@ describe('development', () => {
       for (const [area, v] of Object.entries(g)) assert.ok(Math.abs((start[id] as Record<string, number>)[area] - v * (1 - DEVELOPMENT.drift)) < 1e-9, `${id} ${area}`);
   });
 
+  it('counts a first season shorter than the calendar as it was raced, from its first round', () => {
+    // A season moved up from an old save can have been a short one: four rounds here, then a full calendar.
+    let c = newCareer('solstice', teams, 6);
+    for (let i = 0; i < 4; i++) c = race(c);
+    const end = rivalGains(teams, c);
+    const next: Career = { ...c, season: 2, roundsBefore: 4, results: [] };
+    const start = rivalGains(teams, next);
+    assert.ok(Object.keys(end).length > 0);
+    for (const [id, g] of Object.entries(end))
+      for (const [area, v] of Object.entries(g)) assert.ok(Math.abs((start[id] as Record<string, number>)[area] - v * (1 - DEVELOPMENT.drift)) < 1e-9, `${id} ${area}`);
+  });
+
   it('carries the player gains into a new season with the same drift, small gains included', () => {
     let dev: Development = { gains: { aero: 4, power: 1 }, projects: [], delivered: [] };
     dev = carryOver(dev);

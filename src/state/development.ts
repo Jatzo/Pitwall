@@ -172,6 +172,8 @@ export function carryOver(dev: Development): Development {
  */
 export function rivalGains(teams: readonly TeamDef[], career: Career): Record<string, Partial<CarRatings>> {
   const L = career.calendar.length;
+  // Every season after the first ran the full calendar; the first may have been shorter (an old save's).
+  const firstSeasonRounds = career.season > 1 ? career.roundsBefore - (career.season - 2) * L : 0;
   const strengths = teams.map((t) => carOverall(t.car));
   const lo = Math.min(...strengths);
   const hi = Math.max(...strengths);
@@ -183,8 +185,8 @@ export function rivalGains(teams: readonly TeamDef[], career: Career): Record<st
     const gains: Record<Area, number> = { power: 0, aero: 0, chassis: 0, reliability: 0, pitCrew: 0 };
     for (let s = 1; s <= career.season; s++) {
       if (s > 1) for (const a of AREAS) gains[a] *= 1 - DEVELOPMENT.drift;
-      const rounds = s < career.season ? L : career.results.length;
-      const first = career.roundsBefore - (career.season - s) * L;
+      const rounds = s === career.season ? career.results.length : s === 1 ? firstSeasonRounds : L;
+      const first = s === 1 ? 0 : firstSeasonRounds + (s - 2) * L;
       for (let r = 0; r < rounds; r++) {
         const rng = new Rng(mixSeed(career.seed, `rival:${team.id}:${first + r}`));
         const budget = DEVELOPMENT.rivalBudget * (0.9 + 0.2 * k) * (level / costPerPoint(80)) * rng.range(0.75, 1.25);

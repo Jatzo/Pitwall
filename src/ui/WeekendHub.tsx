@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { trackById } from '../data/tracks.ts';
 import { formatLap } from '../engine/format.ts';
 import { wearRatesFor } from '../engine/insights.ts';
@@ -6,6 +6,7 @@ import { runQualifying } from '../engine/qualifying.ts';
 import type { QualifyingResult } from '../engine/qualifying.ts';
 import { RaceSim, raceDurationS, raceLaps, raceWeather } from '../engine/race.ts';
 import { Track } from '../engine/track.ts';
+import type { TrackDef } from '../engine/track.ts';
 import { PIT_COMPOUNDS, bestClass } from '../engine/tyres.ts';
 import { RAIN_THRESHOLD, forecast, rainAt } from '../engine/weather.ts';
 import type { WeatherTimeline } from '../engine/weather.ts';
@@ -30,9 +31,24 @@ export interface RaceSetup {
   weather: WeatherTimeline;
 }
 
+/**
+ * The choices made on the hub before a race. The app holds them, so they outlast a trip to Team HQ or the
+ * calendar. They belong to one round and one grid, and are dropped when either changes.
+ */
+export interface WeekendDraft {
+  /** The round's race seed, which is different for every round of every career. */
+  seed: number;
+  gridKey: string;
+  pct: number;
+  quali: QualifyingResult | null;
+  plans: Record<string, StrategyPlan>;
+}
+
 interface Props {
   career: Career;
   teams: TeamDef[];
+  draft: WeekendDraft | null;
+  onDraft: (draft: WeekendDraft) => void;
   onStart: (setup: RaceSetup) => void;
   onCalendar: () => void;
   onHQ: () => void;
@@ -45,43 +61,52 @@ const LENGTHS = [
   { pct: 1, label: 'Full distance' },
 ];
 
-export function WeekendHub({ career, teams, onStart, onCalendar, onHQ }: Props) {
+/** The plan the strategist suggests for each of the team's cars: wet tyres and no stops if it rains at the start. */
+function suggestedPlans(trackDef: TrackDef, team: TeamDef, laps: number, weather: WeatherTimeline): Record<string, StrategyPlan> {
+  const startRain = rainAt(weather, 0);
+  const plan = (i: 0 | 1): StrategyPlan =>
+    startRain > RAIN_THRESHOLD
+      ? { startCompound: bestClass(Math.min(1, startRain * 1.2)) === 'wet' ? 'W' : 'I', stops: [] }
+      : RaceSim.suggestPlan(trackDef, team, team.drivers[i], laps, null);
+  return { [`${team.id}:0`]: plan(0), [`${team.id}:1`]: plan(1) };
+}
+
+const DEFAULT_PCT = 0.35;
+
+export function WeekendHub({ career, teams, draft, onDraft, onStart, onCalendar, onHQ }: Props) {
   const round = currentRound(career);
   const trackDef = trackById(career.calendar[round]);
-  const [pct, setPct] = useState(0.35);
-  const laps = raceLaps(trackDef, pct);
   const playerTeam = teams.find((t) => t.id === career.playerTeamId) ?? teams[0];
   const geom = useMemo(() => new Track(trackDef), [trackDef]);
-
-  const [quali, setQuali] = useState<QualifyingResult | null>(null);
-  const [plans, setPlans] = useState<Record<string, StrategyPlan>>({});
-
   const seed = raceSeed(career, round);
+
+  // The weekend starts afresh when the round or the grid itself changes: an edited team, a signed driver or
+  // an upgrade that arrived. Spending money in Team HQ changes the career but not the grid, so it keeps qualifying.
+  const gridKey = teams.map((t) => `${t.id}:${t.drivers.map((d) => d.id).join('+')}:${AREAS.map((a) => t.car[a]).join(',')}`).join('|');
+  const kept = draft && draft.seed === seed && draft.gridKey === gridKey ? draft : null;
+  const pct = kept?.pct ?? DEFAULT_PCT;
+  const laps = raceLaps(trackDef, pct);
+  const quali = kept?.quali ?? null;
+
   const rainChance = trackDef.rainChance ?? 0;
   const durationS = raceDurationS(geom, laps);
   const weather = useMemo(() => raceWeather(geom, laps, seed), [geom, laps, seed]);
   const wetStart = rainAt(weather, 0) > RAIN_THRESHOLD;
   const outlook = forecast(weather, seed, rainChance, 0, 4, durationS / 4);
+  const suggested = useMemo(() => suggestedPlans(trackDef, playerTeam, laps, weather), [trackDef, playerTeam, laps, weather]);
+  const plans = kept?.plans ?? suggested;
 
-  const suggest = (i: 0 | 1): StrategyPlan => {
-    if (wetStart) return { startCompound: bestClass(Math.min(1, rainAt(weather, 0) * 1.2)) === 'wet' ? 'W' : 'I', stops: [] };
-    return RaceSim.suggestPlan(trackDef, playerTeam, playerTeam.drivers[i], laps, null);
+  const update = (patch: Partial<WeekendDraft>) => onDraft({ seed, gridKey, pct, quali, plans, ...patch });
+  const setPct = (next: number) => {
+    const nextLaps = raceLaps(trackDef, next);
+    update({ pct: next, plans: suggestedPlans(trackDef, playerTeam, nextLaps, raceWeather(geom, nextLaps, seed)) });
   };
-
-  // Reset the weekend when the round or the grid itself changes: an edited team, a signed driver or an
-  // upgrade that arrived. Spending money in Team HQ changes the career but not the grid, so it keeps qualifying.
-  const gridKey = teams.map((t) => `${t.id}:${t.drivers.map((d) => d.id).join('+')}:${AREAS.map((a) => t.car[a]).join(',')}`).join('|');
-  useEffect(() => {
-    setQuali(null);
-  }, [round, gridKey]);
-  useEffect(() => {
-    setPlans({ [`${playerTeam.id}:0`]: suggest(0), [`${playerTeam.id}:1`]: suggest(1) });
-  }, [round, laps, playerTeam.id, wetStart]);
+  const setPlan = (id: string, plan: StrategyPlan) => update({ plans: { ...plans, [id]: plan } });
 
   const byId = new Map<string, { team: TeamDef; name: string }>();
   for (const team of teams) team.drivers.forEach((d, i) => byId.set(`${team.id}:${i}`, { team, name: d.name }));
 
-  const runQuali = () => setQuali(runQualifying(trackDef, teams, seed, { playerTeamId: career.playerTeamId, difficulty: career.difficulty }));
+  const runQuali = () => update({ quali: runQualifying(trackDef, teams, seed, { playerTeamId: career.playerTeamId, difficulty: career.difficulty }) });
 
   const start = () => {
     if (!quali) return;
@@ -223,8 +248,8 @@ export function WeekendHub({ career, teams, onStart, onCalendar, onHQ }: Props) 
                   plan={plan}
                   totalLaps={laps}
                   rates={wearRatesFor(trackDef, playerTeam, driver)}
-                  onChange={(p) => setPlans((prev) => ({ ...prev, [id]: p }))}
-                  onSuggest={() => setPlans((prev) => ({ ...prev, [id]: suggest(i) }))}
+                  onChange={(p) => setPlan(id, p)}
+                  onSuggest={() => setPlan(id, suggested[id])}
                   startOptions={wetStart ? PIT_COMPOUNDS : undefined}
                 />
               </div>
