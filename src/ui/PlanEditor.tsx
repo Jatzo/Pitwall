@@ -50,13 +50,16 @@ export function CompoundSelect({
 
 /**
  * A stop's lap. What is typed stays as typed until the box is left (or Enter is pressed), so a lap can be typed
- * one digit at a time; only then is it held to the race and the stops put in order.
+ * one digit at a time; only then is it held to the race and the stops put in order. A step from the arrows or
+ * the spinner applies at once. If the stop's lap changes while text is typed (in a race, a stop made shifts
+ * the rest up a row), the typed text is dropped, so it never lands on another stop.
  */
 function LapField({ lap, min, max, onCommit }: { lap: number; min: number; max: number; onCommit: (lap: number) => void }) {
-  const [draft, setDraft] = useState<string | null>(null);
+  const [typed, setTyped] = useState<{ text: string; over: number } | null>(null);
+  const draft = typed?.over === lap ? typed.text : null;
   const commit = () => {
     if (draft !== null && draft.trim() !== '') onCommit(Number(draft));
-    setDraft(null);
+    setTyped(null);
   };
   return (
     <input
@@ -66,7 +69,15 @@ function LapField({ lap, min, max, onCommit }: { lap: number; min: number; max: 
       min={min}
       max={max}
       value={draft ?? lap}
-      onChange={(e) => setDraft(e.target.value)}
+      onChange={(e) => {
+        // Typing, deleting and pasting carry an input type; a step from the arrows or the spinner does not.
+        if ((e.nativeEvent as InputEvent).inputType) {
+          setTyped({ text: e.target.value, over: lap });
+        } else {
+          setTyped(null);
+          onCommit(Number(e.target.value));
+        }
+      }}
       onBlur={commit}
       onKeyDown={(e) => {
         if (e.key === 'Enter') e.currentTarget.blur();
@@ -92,7 +103,15 @@ export function PlanEditor({ plan, totalLaps, rates, onChange, lockStart, opts, 
   };
 
   return (
-    <div className="stack" style={{ gap: 10 }}>
+    <div
+      className="stack"
+      style={{ gap: 10 }}
+      // A button pressed with a lap still being typed keeps the focus in the lap box, so the typed lap does not
+      // re-sort the stops between the press and the click and send the click to a different stop.
+      onMouseDown={(e) => {
+        if (e.target instanceof Element && e.target.closest('button')) e.preventDefault();
+      }}
+    >
       <div className="stint" aria-label="Stint overview">
         {report.stints.map((s, i) => (
           <div key={i} style={{ flex: Math.max(s.laps, 0.5) / span, background: COMPOUNDS[s.compound].color }} title={`${COMPOUNDS[s.compound].name}: laps ${s.fromLap}-${s.toLap}`}>

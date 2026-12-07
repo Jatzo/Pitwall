@@ -214,12 +214,12 @@ export function raceForm(seed: number, id: string): number {
   return new Rng(mixSeed(seed, id)).normal(0, TUNING.formSigma);
 }
 
-/** Laps in a full-distance race at this circuit (about 305 km). */
 /** Fuel a car burns on one lap of a track this many metres long, at standard modes. */
 export function fuelBurnPerLap(trackLengthM: number): number {
   return (TUNING.fuelPerLapRef * trackLengthM) / 5300;
 }
 
+/** Laps in a full-distance race at this circuit (about 305 km). */
 export function referenceRaceLaps(track: TrackDef): number {
   return Math.ceil((TUNING.referenceRaceKm * 1000) / track.lengthM);
 }

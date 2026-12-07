@@ -29,6 +29,15 @@ describe('weather', () => {
     assert.equal(rainAt(wet, 10_000), wet.rain[wet.rain.length - 1]);
   });
 
+  it('lets every spell end, so a race that runs long is not left in rain that never stops', () => {
+    for (let seed = 1; seed <= 400; seed++) {
+      const w = generateWeather(seed, 1, HOUR);
+      assert.equal(w.rain[w.rain.length - 1], 0, `seed ${seed}`);
+      assert.ok((w.rain.length - 1) * w.stepS >= 1.5 * HOUR, `seed ${seed} covers half as long again`);
+      assert.equal(rainAt(w, 10 * HOUR), 0);
+    }
+  });
+
   it('gives forecast chances between 2% and 98%', () => {
     for (let seed = 1; seed <= 50; seed++) {
       for (const w of forecast(generateWeather(seed, 0.4, HOUR), seed, 0.4, 600)) {

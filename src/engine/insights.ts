@@ -8,7 +8,7 @@ import type { CarState, RaceSim } from './race.ts';
 import { fuelBurnPerLap } from './race.ts';
 import { TUNING } from './tuning.ts';
 import type { TrackDef } from './track.ts';
-import { COMPOUNDS, scaledWearRates } from './tyres.ts';
+import { COMPOUNDS, scaledWearRates, wetWearFactor } from './tyres.ts';
 import type { Compound, DriverDef, StrategyPlan, TeamDef } from './types.ts';
 import { WEAR_LIMIT } from './strategy.ts';
 import type { WearRates } from './strategy.ts';
@@ -18,14 +18,15 @@ export function burnPerLap(sim: RaceSim): number {
   return fuelBurnPerLap(sim.track.length);
 }
 
-/** Tyre wear (fraction of life) consumed per lap right now. */
+/** Tyre wear (fraction of life) consumed per lap right now, on the track as wet as it is now. */
 export function tyreWearRate(sim: RaceSim, car: CarState): number {
   const spec = COMPOUNDS[car.tyre.compound];
   return (
     spec.wearPerLap *
     sim.track.def.tyreSeverity *
     car.wearFactor *
-    TUNING.paceMode[car.paceMode].wear
+    TUNING.paceMode[car.paceMode].wear *
+    wetWearFactor(car.tyre.compound, sim.wetness)
   );
 }
 

@@ -13,7 +13,7 @@
  * teammates stop on the same lap.
  */
 
-import { carOverall, defaultTeams } from '../src/data/teams.ts';
+import { defaultTeams } from '../src/data/teams.ts';
 import { SEASON_CALENDAR, trackById } from '../src/data/tracks.ts';
 import { runQualifying } from '../src/engine/qualifying.ts';
 import { RaceSim, raceLaps, raceWeather } from '../src/engine/race.ts';
@@ -22,7 +22,7 @@ import { Track } from '../src/engine/track.ts';
 import { DIFFICULTY, TUNING } from '../src/engine/tuning.ts';
 import { bestClass, tyreClass } from '../src/engine/tyres.ts';
 import type { Difficulty, TeamDef } from '../src/engine/types.ts';
-import { RAIN_THRESHOLD } from '../src/engine/weather.ts';
+import { windowHasRain } from '../src/engine/weather.ts';
 import { AREAS, carryOver, deliverProjects, projectOptions, startProject } from '../src/state/development.ts';
 import type { Area, ProjectOption } from '../src/state/development.ts';
 import { effectiveTeams } from '../src/state/effectiveTeams.ts';
@@ -40,8 +40,7 @@ const fraction = Number(arg('fraction', '0.35'));
 const reserve = Number(arg('reserve', '2'));
 const tier = SPONSORS.tiers.findIndex((t) => t.tier === arg('sponsor', 'balanced'));
 if (tier < 0) throw new Error(`--sponsor must be one of ${SPONSORS.tiers.map((t) => t.tier).join(', ')}`);
-const difficulty = choice<Difficulty>('difficulty', ['easy', 'medium', 'hard'], 'medium');
-if (!(difficulty in DIFFICULTY)) throw new Error('--difficulty must be easy, medium or hard');
+const difficulty = choice('difficulty', Object.keys(DIFFICULTY) as Difficulty[], 'medium');
 const rivalPace = arg('rival-pace', 'on');
 // A measuring switch only: the game never changes this table while it runs.
 if (rivalPace === 'off') for (const level of Object.values(DIFFICULTY)) level.rivalPace = 0;
@@ -94,14 +93,17 @@ function raceOnce(career: Career): Career {
     calls.stopGap += Math.abs(car.plan.stops[0].lap - best.stops[0].lap);
     calls.plans++;
   }
-  const wet = weather.rain.some((r) => r > RAIN_THRESHOLD);
-  if (wet) calls.wetRivalRaces += rivals.length;
+  let wrongTyreSeconds = 0;
   sim.start();
   while (sim.phase !== 'finished') {
     sim.step(STEP_S);
-    if (!wet) continue;
     const wanted = bestClass(sim.wetness);
-    for (const car of rivals) if (car.status === 'running' && tyreClass(car.tyre.compound) !== wanted) calls.wrongTyreSeconds += STEP_S;
+    for (const car of rivals) if (car.status === 'running' && tyreClass(car.tyre.compound) !== wanted) wrongTyreSeconds += STEP_S;
+  }
+  // A wet race is one with rain at any point while it ran, however long it ran.
+  if (windowHasRain(weather, 0, sim.time)) {
+    calls.wetRivalRaces += rivals.length;
+    calls.wrongTyreSeconds += wrongTyreSeconds;
   }
   for (const team of teams) {
     if (team.id === career.playerTeamId) continue;
@@ -114,7 +116,8 @@ function raceOnce(career: Career): Career {
   return deliverProjects(settleRace(recordRace(career, sim.totalLaps, rows, teams)).career).career;
 }
 
-const perf = (t: TeamDef) => carOverall(t.car);
+// Unrounded, so small gains and gaps between cars show in the table.
+const perf = (t: TeamDef) => (t.car.power + t.car.aero + t.car.chassis) / 3;
 
 interface SeasonLine {
   place: number;

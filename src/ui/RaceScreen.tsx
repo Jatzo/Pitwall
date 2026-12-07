@@ -26,7 +26,7 @@ import { TrackMap } from './TrackMap.tsx';
 const SPEEDS = [1, 2, 4, 8, 16, 32];
 /** Most sim steps run in one animation frame; a slow device drops the rest rather than falling behind. */
 const MAX_STEPS_PER_FRAME = 600;
-/** Steps Finish now will run at most: far more than any race takes (about 11 hours of racing). */
+/** Steps Skip to finish will run at most: far more than any race takes (about 11 hours of racing). */
 const MAX_FINISH_STEPS = 400_000;
 const PAUSE_KEY = 'pitwall.pauseForMoments';
 const STORIES_KEY = 'pitwall.stories';

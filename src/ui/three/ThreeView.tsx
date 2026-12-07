@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CarState, RaceSim } from '../../engine/race.ts';
+import { COMPOUNDS } from '../../engine/tyres.ts';
 import { cameraWindow } from '../director.ts';
 import type { CameraWindow, Shot } from '../director.ts';
 import { garageOrder } from '../TrackMap.tsx';
@@ -21,8 +22,6 @@ interface Props {
   onFail: () => void;
 }
 
-/** The band on each tyre's sidewall, in the colours the timing tower uses for the compounds. */
-const COMPOUND: Record<string, string> = { S: '#e8333a', M: '#f2c230', H: '#eeeeee', I: '#36b04a', W: '#2f7de1' };
 /** Share of the gap to its target the camera closes each frame. */
 const EASE = 0.12;
 
@@ -127,7 +126,7 @@ export function ThreeView({ sim, shot, alpha, frame, speed, reducedMotion, width
     cameraRef.current = { place, target: target.id, aerial };
 
     const t0 = performance.now();
-    scene.renderAt({ poses, tyres: sim.cars.map((c) => COMPOUND[c.tyre.compound] ?? '#dddddd'), camera: place, wetness: sim.wetness });
+    scene.renderAt({ poses, tyres: sim.cars.map((c) => COMPOUNDS[c.tyre.compound].color), camera: place, wetness: sim.wetness });
     if (stats) stats.draws.push(performance.now() - t0);
 
     // The followed car's driver code floats above it; nothing else is labelled in 3D.

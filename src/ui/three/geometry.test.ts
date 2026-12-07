@@ -9,7 +9,7 @@ import { hashString } from '../../engine/rng.ts';
 import { settingFor } from '../circuitLook.ts';
 import { buildScenery } from '../scenery.ts';
 import type { Pt } from '../scenery.ts';
-import { FOV_DEG, aerialCamera, carScale, chaseCamera, viewDistance, KERB_M, LAT_M, ROAD_HALF_M, blockHeight, carPose3, extrude, kerbRuns, kerbs, merge, pitRibbon, pitWallLine, STREET_WALL_M, streetWallRuns, trackRibbon, treeSize, wall } from './geometry.ts';
+import { FOV_DEG, aerialCamera, band, carScale, chaseCamera, viewDistance, KERB_M, LAT_M, ROAD_HALF_M, blockHeight, carPose3, extrude, kerbRuns, kerbs, merge, pitRibbon, pitWallLine, STREET_WALL_M, streetWallRuns, trackRibbon, treeSize, wall } from './geometry.ts';
 import type { Mesh } from './geometry.ts';
 
 function finite(m: Mesh): boolean {
@@ -54,6 +54,21 @@ function shoelace(points: readonly Pt[]): number {
     s += x0 * y1 - x1 * y0;
   }
   return Math.abs(s) / 2;
+}
+
+/** Each upright triangle's centre and the way its front faces, flattened onto the ground (x, z). */
+function uprightFaces(m: Mesh): { cx: number; cz: number; nx: number; nz: number }[] {
+  const p = m.positions;
+  const out: { cx: number; cz: number; nx: number; nz: number }[] = [];
+  for (let t = 0; t < m.indices.length; t += 3) {
+    const [a, b, c] = [m.indices[t], m.indices[t + 1], m.indices[t + 2]].map((i) => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]]);
+    if (a[1] === b[1] && a[1] === c[1]) continue;
+    const [ux, uy, uz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const [vx, vy, vz] = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    // Three.js shows the side the corners run anticlockwise round: the front is (b - a) x (c - a).
+    out.push({ cx: (a[0] + b[0] + c[0]) / 3, cz: (a[2] + b[2] + c[2]) / 3, nx: uy * vz - uz * vy, nz: ux * vy - uy * vx });
+  }
+  return out;
 }
 
 describe('3D geometry', () => {
@@ -150,6 +165,30 @@ describe('3D geometry', () => {
       // Nothing walls off the pit lane entry: no wall point on the outside near the start line.
       const lane = track.pitLanePoint(0);
       for (const run of runs) for (const [x, y] of run) assert.ok(Math.hypot(x - lane.x, y - lane.y) > STREET_WALL_M, id);
+    }
+  });
+
+  it('turns both faces of a wall and every side of a building outwards, so neither is invisible from outside', () => {
+    // A wall along the map's x axis: its faces stand either side of z = 0.
+    const faces = uprightFaces(wall([[0, 0], [10, 0], [20, 0]], 2, 1));
+    assert.equal(faces.length, 8);
+    for (const f of faces) assert.ok(f.nz * f.cz > 0, `face at z ${f.cz} points ${f.nz}`);
+    const square: Pt[] = [[0, 0], [10, 0], [10, 10], [0, 10]];
+    for (const outline of [square, [...square].reverse()]) {
+      for (const f of uprightFaces(extrude(outline, 6))) assert.ok(f.nx * (f.cx - 5) + f.nz * (f.cz - 5) > 0, `side at ${f.cx},${f.cz}`);
+    }
+  });
+
+  it('runs the texture of a closed band on round the lap, with no quad squeezing a whole lap of it', () => {
+    const ring = Array.from({ length: 40 }, (_, i) => {
+      const a = (i / 40) * 2 * Math.PI;
+      return { x: 100 * Math.cos(a), y: 100 * Math.sin(a), heading: a + Math.PI / 2 };
+    });
+    const m = band(ring, -2, 2, true, 0.02, 5);
+    const step = (2 * 100 * Math.sin(Math.PI / 40)) / 5;
+    for (let t = 0; t < m.indices.length; t += 3) {
+      const vs = [m.indices[t], m.indices[t + 1], m.indices[t + 2]].map((i) => m.uvs[i * 2 + 1]);
+      assert.ok(Math.max(...vs) - Math.min(...vs) < step + 1e-9, `triangle ${t / 3} spans ${Math.max(...vs) - Math.min(...vs)} repeats`);
     }
   });
 

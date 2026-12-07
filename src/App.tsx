@@ -186,6 +186,8 @@ export function App() {
       setTeams(nextTeams);
       setCareer(loaded.status === 'ok' ? loaded.career : null);
       setSaveProblem(loaded.status === 'unreadable' ? loaded.reason : null);
+      // The other tab changed storage; the next save here shows the banner again if it fails.
+      setUnsaved(false);
       setWeekend(null);
       setScreen({ name: 'menu' });
       setTabNotice('This season was changed in another tab, so this tab has loaded the latest save.');
@@ -291,6 +293,7 @@ export function App() {
           onNew={(teamId, difficulty) => {
             clearCareer();
             setSaveProblem(null);
+            setWeekend(null);
             const c = newCareer(teamId, teams, undefined, difficulty);
             keepCareer(c);
             setCareer(c);

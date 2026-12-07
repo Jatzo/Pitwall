@@ -75,17 +75,18 @@ function flat(m: Mesh, a: number, b: number, c: number): void {
  */
 export function band(points: readonly TrackPoint[], inner: number, outer: number, closed: boolean, lift: number, repeatM: number): Mesh {
   const m = empty();
+  // A closed band ends on its first point again, with the texture carried on, so the last quad is no longer
+  // than any other.
+  const rows = closed ? [...points, points[0]] : points;
   let along = 0;
-  points.forEach((p, i) => {
-    if (i > 0) along += Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y);
+  rows.forEach((p, i) => {
+    if (i > 0) along += Math.hypot(p.x - rows[i - 1].x, p.y - rows[i - 1].y);
     const [sx, sz] = [Math.sin(p.heading), -Math.cos(p.heading)];
     m.positions.push(p.x + sx * inner, lift, p.y + sz * inner, p.x + sx * outer, lift, p.y + sz * outer);
     m.uvs.push(0, along / repeatM, 1, along / repeatM);
   });
-  const n = points.length;
-  const last = closed ? n : n - 1;
-  for (let i = 0; i < last; i++) {
-    const j = (i + 1) % n;
+  for (let i = 0; i + 1 < rows.length; i++) {
+    const j = i + 1;
     flat(m, 2 * i, 2 * i + 1, 2 * j);
     flat(m, 2 * i + 1, 2 * j + 1, 2 * j);
   }
@@ -163,7 +164,9 @@ export function wall(points: readonly Pt[], height: number, thickness: number): 
       const [ox, oy] = [nx * side, ny * side];
       m.positions.push(x0 + ox, 0, y0 + oy, x1 + ox, 0, y1 + oy, x1 + ox, height, y1 + oy, x0 + ox, height, y0 + oy);
       m.uvs.push(along / 4, 0, (along + len) / 4, 0, (along + len) / 4, height / 4, along / 4, height / 4);
-      m.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      // The two faces look opposite ways, so their corners are joined in opposite orders.
+      if (side === 1) m.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      else m.indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
     }
     const top = m.positions.length / 3;
     m.positions.push(x0 + nx, height, y0 + ny, x1 + nx, height, y1 + ny, x1 - nx, height, y1 - ny, x0 - nx, height, y0 - ny);
@@ -234,7 +237,14 @@ export function extrude(points: readonly Pt[], height: number): Mesh {
     flat(m, a, b, c);
     flat(m, a, c, d);
   }
-  // Walls, each its own quad so its edge stays sharp under the light.
+  // Walls, each its own quad so its edge stays sharp under the light. Which order the corners are joined in
+  // depends on which way round the outline runs, so every wall faces out.
+  let twiceArea = 0;
+  for (let i = 0; i < n; i++) {
+    const [x0, y0] = points[i];
+    const [x1, y1] = points[(i + 1) % n];
+    twiceArea += x0 * y1 - x1 * y0;
+  }
   let along = 0;
   for (let i = 0; i < n; i++) {
     const [x0, y0] = points[i];
@@ -243,7 +253,8 @@ export function extrude(points: readonly Pt[], height: number): Mesh {
     const base = m.positions.length / 3;
     m.positions.push(x0, 0, y0, x1, 0, y1, x1, height, y1, x0, height, y0);
     m.uvs.push(along / FACADE_W, 0, (along + len) / FACADE_W, 0, (along + len) / FACADE_W, height / FACADE_H, along / FACADE_W, height / FACADE_H);
-    m.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    if (twiceArea < 0) m.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    else m.indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
     along += len;
   }
   return m;

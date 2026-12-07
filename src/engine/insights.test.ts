@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { defaultTeams } from '../data/teams.ts';
 import { TRACKS } from '../data/tracks.ts';
-import { rejoinEstimate, setStopLap } from './insights.ts';
+import { rejoinEstimate, setStopLap, tyreWearRate } from './insights.ts';
 import { runQualifying } from './qualifying.ts';
 import { RaceSim } from './race.ts';
 import { TUNING } from './tuning.ts';
@@ -48,6 +48,22 @@ describe('rejoin estimate', () => {
     const car = sim.standings()[0];
     const running = sim.cars.filter((c) => c.status === 'running').length;
     assert.equal(rejoinEstimate(sim, car, 1e6), running);
+  });
+});
+
+describe('tyre wear readout', () => {
+  it('counts the wet as the race does: inters wear out fast on a drying track, slicks last longer on a damp one', () => {
+    const sim = midRace();
+    const car = sim.cars[0];
+    car.tyre.compound = 'I';
+    sim.wetness = 0;
+    const dryInters = tyreWearRate(sim, car);
+    sim.wetness = 0.6;
+    assert.ok(Math.abs(dryInters / tyreWearRate(sim, car) - 4) < 1e-9, 'inters wear four times as fast on a dry line');
+    car.tyre.compound = 'M';
+    const dampSlicks = tyreWearRate(sim, car);
+    sim.wetness = 0;
+    assert.ok(Math.abs(dampSlicks / tyreWearRate(sim, car) - 0.7) < 1e-9);
   });
 });
 

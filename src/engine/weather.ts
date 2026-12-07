@@ -39,17 +39,23 @@ const SPELL_MAX_S = 35 * 60;
 const SECOND_SPELL_CHANCE = 0.35;
 const FORECAST_WINDOW_S = 300;
 
-/** The rain for one race: none, or one or two spells with a ramp in and out. */
+/**
+ * The rain for one race: none, or one or two spells with a ramp in and out. The samples run to half as long
+ * again as the expected race, and past the end of every spell, so a race that runs long sees the rain stop.
+ */
 export function generateWeather(seed: number, rainChance: number, durationS: number): WeatherTimeline {
   const rng = new Rng(mixSeed(seed, 'weather'));
   if (!rng.chance(rainChance)) return { stepS: WEATHER_STEP_S, durationS, rain: [] };
-  const rain = new Array<number>(Math.ceil(durationS / WEATHER_STEP_S) + 1).fill(0);
-  const spells = rng.chance(SECOND_SPELL_CHANCE) ? 2 : 1;
-  for (let k = 0; k < spells; k++) {
+  const spells = Array.from({ length: rng.chance(SECOND_SPELL_CHANCE) ? 2 : 1 }, () => {
     const length = rng.range(SPELL_MIN_S, SPELL_MAX_S);
     // A spell may already be under way at the start, but at least half of it falls in the race.
     const start = Math.max(-length / 2, rng.range(-0.1, 0.95) * durationS);
-    const peak = rng.range(0.15, 1);
+    return { length, start, peak: rng.range(0.15, 1) };
+  });
+  const lastS = Math.max(1.5 * durationS, ...spells.map((s) => s.start + s.length));
+  // One sample past the last moment, so the final sample falls after every spell and reads dry.
+  const rain = new Array<number>(Math.ceil(lastS / WEATHER_STEP_S) + 2).fill(0);
+  for (const { length, start, peak } of spells) {
     const ramp = Math.min(length / 3, 300);
     for (let i = 0; i < rain.length; i++) {
       const t = i * WEATHER_STEP_S - start;
