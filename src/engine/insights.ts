@@ -5,16 +5,17 @@
  */
 
 import type { CarState, RaceSim } from './race.ts';
-import { TUNING } from './race.ts';
+import { fuelBurnPerLap } from './race.ts';
+import { TUNING } from './tuning.ts';
 import type { TrackDef } from './track.ts';
 import { COMPOUNDS, scaledWearRates } from './tyres.ts';
 import type { Compound, DriverDef, StrategyPlan, TeamDef } from './types.ts';
+import { WEAR_LIMIT } from './strategy.ts';
 import type { WearRates } from './strategy.ts';
 
-export const WEAR_LIMIT = 0.97;
 
 export function burnPerLap(sim: RaceSim): number {
-  return (TUNING.fuelPerLapRef * sim.track.length) / 5300;
+  return fuelBurnPerLap(sim.track.length);
 }
 
 /** Tyre wear (fraction of life) consumed per lap right now. */

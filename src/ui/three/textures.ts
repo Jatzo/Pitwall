@@ -10,7 +10,8 @@ type Paint = (g: CanvasRenderingContext2D, rng: Rng, size: number) => void;
 
 function painted(size: number, seed: number, paint: Paint, repeat: 'both' | 'v' = 'both'): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
+  canvas.width = size;
+  canvas.height = size;
   const g = canvas.getContext('2d');
   if (!g) throw new Error('No 2D canvas for textures');
   paint(g, new Rng(seed), size);

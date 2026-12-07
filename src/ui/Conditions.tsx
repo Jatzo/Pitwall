@@ -4,6 +4,7 @@ import type { TyreClass } from '../engine/tyres.ts';
 import { RAIN_THRESHOLD, forecast } from '../engine/weather.ts';
 
 export const CLASS_NAMES: Record<TyreClass, string> = { slick: 'Slicks', inter: 'Intermediates', wet: 'Full wets' };
+const CLASSES: readonly TyreClass[] = ['slick', 'inter', 'wet'];
 
 /** A plain word for the weather now. */
 export function weatherWord(rain: number, wetness: number): string {
@@ -16,7 +17,7 @@ export function weatherWord(rain: number, wetness: number): string {
 /** "Slicks +2.1 s, intermediates +0.4 s, full wets +1.3 s a lap" for the racing line now. */
 export function classCostLine(wetness: number): string {
   const cost = classPenalties(wetness);
-  return (['slick', 'inter', 'wet'] as const).map((c) => `${CLASS_NAMES[c]} +${cost[c].toFixed(1)} s`).join(', ') + ' a lap';
+  return CLASSES.map((c) => `${CLASS_NAMES[c]} +${cost[c].toFixed(1)} s`).join(', ') + ' a lap';
 }
 
 interface Props {
@@ -28,7 +29,7 @@ export function Conditions({ sim }: Props) {
   const rainChance = sim.track.def.rainChance ?? 0;
   const windows = forecast(sim.weather, sim.cfg.seed, rainChance, sim.time);
   const cost = classPenalties(sim.wetness);
-  const best = (['slick', 'inter', 'wet'] as const).reduce((a, b) => (cost[b] < cost[a] ? b : a));
+  const best = CLASSES.reduce((a, b) => (cost[b] < cost[a] ? b : a));
   return (
     <div className="panel">
       <h3>Conditions</h3>

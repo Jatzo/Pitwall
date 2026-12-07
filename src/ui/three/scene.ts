@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import type { Track } from '../../engine/track.ts';
 import { hashString } from '../../engine/rng.ts';
+import { clamp01 } from '../../engine/tyres.ts';
 import type { Setting } from '../circuitLook.ts';
 import { settingFor } from '../circuitLook.ts';
 import { buildScenery } from '../scenery.ts';
@@ -64,6 +65,9 @@ const CONIFERS: readonly Setting[] = ['forest', 'mountain', 'moorland'];
 const FACADES = ['#d8c8a8', '#b5654a', '#e6e0d4', '#9a9a96', '#c9a27a', '#8f5a44', '#d2d6da'];
 const FOLIAGE = ['#2f5a2c', '#3a6b33', '#2a4f27', '#46773a'];
 const FOG = '#b9cbdf';
+/** Where the haze starts and where it is thickest, in metres from the camera, for a close shot. */
+const FOG_NEAR = 700;
+const FOG_FAR = 3200;
 /** Where the sun sits: high enough for short shadows, off to one side so the cars have shape. */
 const SUN = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(42), THREE.MathUtils.degToRad(140));
 /** Half the width of the patch of ground that gets shadows, centred on what the camera looks at. */
@@ -122,7 +126,8 @@ export function createScene(canvas: HTMLCanvasElement, track: Track, cars: reado
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(FOG, 700, 3200);
+  const fog = new THREE.Fog(FOG, FOG_NEAR, FOG_FAR);
+  scene.fog = fog;
   const camera = new THREE.PerspectiveCamera(FOV_DEG, 16 / 9, 0.3, 9000);
   const textures: THREE.Texture[] = [];
   const keep = <T extends THREE.Texture>(t: T): T => {
@@ -240,7 +245,8 @@ export function createScene(canvas: HTMLCanvasElement, track: Track, cars: reado
     });
     g.setAttribute('color', new THREE.Float32BufferAttribute(tints, 3));
     const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: keep(windows('#ffffff')), vertexColors: true, roughness: 0.8 }));
-    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
     scene.add(mesh);
   }
 
@@ -286,7 +292,8 @@ export function createScene(canvas: HTMLCanvasElement, track: Track, cars: reado
       at.updateMatrix();
       mesh.setMatrixAt(i, at.matrix);
     });
-    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
     scene.add(mesh);
   }
 
@@ -353,7 +360,7 @@ export function createScene(canvas: HTMLCanvasElement, track: Track, cars: reado
       for (const m of [paint, accent, carbon, light, tyres, rims, bands]) m.instanceMatrix.needsUpdate = true;
       if (bands.instanceColor) bands.instanceColor.needsUpdate = true;
 
-      const wet = Math.min(1, Math.max(0, wetness));
+      const wet = clamp01(wetness);
       road.color.lerpColors(dryRoad, wetRoad, wet);
       road.roughness = 0.9 - 0.65 * wet;
 
@@ -363,9 +370,8 @@ export function createScene(canvas: HTMLCanvasElement, track: Track, cars: reado
       sky.position.copy(camera.position);
       // Wide shots see further: the haze and the shadowed patch grow with the distance to what is in view.
       const far = viewDistance(at);
-      const fog = scene.fog as THREE.Fog;
-      fog.near = 700 + far;
-      fog.far = 3200 + far * 2;
+      fog.near = FOG_NEAR + far;
+      fog.far = FOG_FAR + far * 2;
       const reach = Math.max(SHADOW_M, far * 0.75);
       if (shadow.right !== reach) {
         Object.assign(shadow, { left: -reach, right: reach, top: reach, bottom: -reach, far: 600 + far });

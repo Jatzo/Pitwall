@@ -8,9 +8,11 @@ import type { RaceConfig, RaceSim } from '../engine/race.ts';
 import { fastForward } from '../engine/replay.ts';
 import { hashString } from '../engine/rng.ts';
 import type { TeamDef } from '../engine/types.ts';
-import { browserStorage, raceLog, replayConfig } from './replays.ts';
-import type { KeyValue, RaceLog } from './replays.ts';
+import { raceLog, replayConfig } from './replays.ts';
+import type { RaceLog } from './replays.ts';
 import type { Career } from './season.ts';
+import { browserStorage, readJson, remove, writeText } from './store.ts';
+import type { KeyValue } from './store.ts';
 
 export const RACE_KEY = 'pitwall.race.v1';
 
@@ -50,32 +52,18 @@ export function saveRace(career: Career, config: RaceConfig, sim: RaceSim, steps
     steps,
     check: raceCheck(sim),
   };
-  try {
-    kv?.setItem(RACE_KEY, JSON.stringify(save));
-    return !!kv;
-  } catch {
-    return false;
-  }
+  return writeText(RACE_KEY, JSON.stringify(save), kv);
 }
 
 /** The saved race for this career's current round, or null. */
 export function loadRace(career: Career, kv: KeyValue | null = browserStorage()): RaceSave | null {
-  try {
-    const raw = kv?.getItem(RACE_KEY);
-    const save = raw ? (JSON.parse(raw) as RaceSave) : null;
-    if (!save || save.version !== 1 || !save.record || !Array.isArray(save.record.commands) || !Number.isInteger(save.steps)) return null;
-    return save.careerSeed === career.seed && save.season === career.season && save.record.round === roundOf(career) ? save : null;
-  } catch {
-    return null;
-  }
+  const save = readJson<RaceSave>(RACE_KEY, kv);
+  if (!save || save.version !== 1 || !save.record || !Array.isArray(save.record.commands) || !Number.isInteger(save.steps)) return null;
+  return save.careerSeed === career.seed && save.season === career.season && save.record.round === roundOf(career) ? save : null;
 }
 
 export function clearRace(kv: KeyValue | null = browserStorage()): void {
-  try {
-    kv?.removeItem(RACE_KEY);
-  } catch {
-    // Nothing to clear.
-  }
+  remove(RACE_KEY, kv);
 }
 
 /** The race rebuilt to where it was left, or null if this version of the game no longer plays it out the same. */

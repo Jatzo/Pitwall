@@ -3,7 +3,7 @@ import { ordinal } from '../engine/format.ts';
 import type { DriverDef, TeamDef } from '../engine/types.ts';
 import { askingSalary, expiringSeats, freeAgents } from '../state/contracts.ts';
 import type { SeatDecision } from '../state/contracts.ts';
-import { salaryFor } from '../state/finance.ts';
+import { driverRating, salaryFor } from '../state/finance.ts';
 import { teamStandings } from '../state/season.ts';
 import type { Career } from '../state/season.ts';
 import { Standings } from './Standings.tsx';
@@ -18,7 +18,7 @@ interface Props {
   onMenu: () => void;
 }
 
-const average = (d: DriverDef) => Math.round(Object.values(d.ratings).reduce((s, v) => s + v, 0) / Object.values(d.ratings).length);
+const average = (d: DriverDef) => Math.round(driverRating(d));
 
 export function SeasonEnd({ career, teams, onStart, onCalendar, onMenu }: Props) {
   const me = teams.find((t) => t.id === career.playerTeamId) ?? teams[0];

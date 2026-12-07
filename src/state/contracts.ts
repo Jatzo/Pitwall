@@ -8,13 +8,11 @@
 import { FREE_AGENTS } from '../data/drivers.ts';
 import type { DriverDef, TeamDef } from '../engine/types.ts';
 import { carryOver } from './development.ts';
-import { salaryFor } from './finance.ts';
+import { money, salaryFor } from './finance.ts';
 import { CALENDAR, driverStandings, isSeasonOver } from './season.ts';
 import type { Career, DriverContract } from './season.ts';
 
 export type SeatDecision = { kind: 'renew'; seasons: 1 | 2 } | { kind: 'sign'; driverId: string; seasons: 1 | 2 };
-
-const money = (n: number): number => Math.round(n * 100) / 100;
 
 /** Seats whose contracts end with this season, so a decision is needed before the next. */
 export function expiringSeats(career: Career): (0 | 1)[] {

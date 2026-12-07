@@ -6,15 +6,13 @@
  */
 
 import { defaultTeams } from '../src/data/teams.ts';
-import { TRACKS, fullRaceLaps } from '../src/data/tracks.ts';
+import { TRACKS } from '../src/data/tracks.ts';
 import { runQualifying } from '../src/engine/qualifying.ts';
-import { RaceSim } from '../src/engine/race.ts';
-import { generateWeather, windowHasRain } from '../src/engine/weather.ts';
-
-function arg(name: string, fallback: string): string {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
-}
+import { RaceSim, raceLaps, raceWeather } from '../src/engine/race.ts';
+import { Track } from '../src/engine/track.ts';
+import { windowHasRain } from '../src/engine/weather.ts';
+import { STEP_S } from '../src/engine/replay.ts';
+import { arg } from './args.ts';
 
 const seeds = Number(arg('seeds', '20'));
 const only = arg('track', '');
@@ -23,6 +21,7 @@ const fraction = Number(arg('fraction', '1'));
 /** With --weather each race gets its circuit's chance of rain, as in the game; without it every race is dry. */
 const withWeather = process.argv.includes('--weather');
 const teams = defaultTeams();
+const geoms = TRACKS.map((t) => new Track(t));
 
 interface Totals {
   races: number;
@@ -55,15 +54,14 @@ function empty(): Totals {
 function runOne(trackIndex: number, seed: number, into: Totals): void {
   const track = TRACKS[trackIndex];
   const quali = runQualifying(track, teams, seed);
-  const laps = Math.max(8, Math.round(fullRaceLaps(track) * fraction));
-  const durationS = laps * (track.refLapS ?? 90) * 1.1;
-  const weather = withWeather ? generateWeather(seed, track.rainChance ?? 0, durationS) : undefined;
+  const laps = raceLaps(track, fraction);
+  const weather = withWeather ? raceWeather(geoms[trackIndex], laps, seed) : undefined;
   const sim = new RaceSim({ track, teams, grid: quali.grid, laps, seed, playerTeamId: null, weather });
   sim.start();
   let leader = '';
   let leaderLap = -1;
   while (sim.phase !== 'finished') {
-    sim.step(0.1);
+    sim.step(STEP_S);
     const lead = sim.standings()[0];
     // Sample the leader once per lap at the line, so a pass and re-pass in one lap counts once.
     if (lead && lead.lap !== leaderLap) {
@@ -73,7 +71,8 @@ function runOne(trackIndex: number, seed: number, into: Totals): void {
     }
   }
   const results = sim.results();
-  const winner = sim.carById(results[0].carId)!;
+  const winner = sim.carById(results[0].carId);
+  if (!winner) throw new Error('A finished race has no winner');
   const second = results[1];
   into.races++;
   into.overtakes += sim.overtakeCount;

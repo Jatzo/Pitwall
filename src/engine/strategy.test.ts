@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { defaultTeams } from '../data/teams.ts';
-import { TRACKS, fullRaceLaps } from '../data/tracks.ts';
-import { RaceSim } from './race.ts';
+import { TRACKS } from '../data/tracks.ts';
+import { RaceSim, referenceRaceLaps } from './race.ts';
 import { planStrategy } from './strategy.ts';
 import { COMPOUNDS, bestClass, tyrePenalty, weatherPenalty, wetWearFactor } from './tyres.ts';
 import type { Compound, StrategyPlan } from './types.ts';
@@ -74,7 +74,7 @@ describe('strategy planner', () => {
 
   it('produces legal plans for every circuit at full distance', () => {
     for (const def of TRACKS) {
-      const laps = fullRaceLaps(def);
+      const laps = referenceRaceLaps(def);
       const plan = RaceSim.suggestPlan(def, team, driver, laps, null);
       check(plan, laps);
       assert.ok(plan.stops.length >= 1 && plan.stops.length <= 3);
@@ -83,14 +83,14 @@ describe('strategy planner', () => {
 
   it('respects a fixed start compound', () => {
     const def = TRACKS[0];
-    const plan = RaceSim.suggestPlan(def, team, driver, fullRaceLaps(def), 'S');
+    const plan = RaceSim.suggestPlan(def, team, driver, referenceRaceLaps(def), 'S');
     assert.equal(plan.startCompound, 'S');
   });
 
   it('needs fewer stops for a short race than a long one', () => {
     const def = TRACKS[0];
     const short = RaceSim.suggestPlan(def, team, driver, 15, null);
-    const long = RaceSim.suggestPlan(def, team, driver, fullRaceLaps(def), null);
+    const long = RaceSim.suggestPlan(def, team, driver, referenceRaceLaps(def), null);
     assert.ok(short.stops.length <= long.stops.length);
   });
 

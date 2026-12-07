@@ -9,6 +9,7 @@
 import { carOverall } from '../data/teams.ts';
 import { Rng, mixSeed } from '../engine/rng.ts';
 import type { TeamDef } from '../engine/types.ts';
+import { money } from './finance.ts';
 import type { Career, Objective, RaceRecordRow, SponsorDeal, SponsorTier } from './season.ts';
 
 /** Every number sponsors use, in one place so the season script can tune them. */
@@ -28,8 +29,6 @@ export const SPONSORS = {
     { tier: 'ambitious', base: 0.45, bonus: 1.3 },
   ] as const satisfies readonly { tier: SponsorTier; base: number; bonus: number }[],
 };
-
-const money = (n: number): number => Math.round(n * 100) / 100;
 
 /** The objective for each tier, from where the team's car ranks on the grid (1 for the strongest). */
 function objectiveFor(tier: SponsorTier, rank: number, ranked: readonly TeamDef[]): Objective {

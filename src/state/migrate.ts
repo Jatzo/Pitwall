@@ -16,6 +16,9 @@ export type SaveResult = { status: 'none' } | { status: 'ok'; career: Career } |
 
 type Raw = Record<string, unknown>;
 
+const DAMAGED = 'the data is damaged';
+const DAMAGED_SAVE: SaveResult = { status: 'unreadable', reason: DAMAGED };
+
 const isObject = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isInt = (v: unknown, min: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= min;
 
@@ -39,15 +42,14 @@ function readResults(results: unknown, needDriver: boolean): Raw[] | null {
 
 /** What every version shares: a seed, a team on this grid, a calendar and this season's results. */
 function readCommon(raw: Raw, teams: readonly TeamDef[], needDriver: boolean): { reason: string } | { results: Raw[] } {
-  if (!isInt(raw.seed, 0)) return { reason: 'the data is damaged' };
+  if (!isInt(raw.seed, 0)) return { reason: DAMAGED };
   if (typeof raw.playerTeamId !== 'string' || !teams.some((t) => t.id === raw.playerTeamId)) return { reason: 'its team is not on the grid' };
-  if (!Array.isArray(raw.calendar) || !raw.calendar.every((id) => typeof id === 'string')) return { reason: 'the data is damaged' };
+  if (!Array.isArray(raw.calendar) || !raw.calendar.every((id) => typeof id === 'string')) return { reason: DAMAGED };
   const results = readResults(raw.results, needDriver);
-  if (!results) return { reason: 'the data is damaged' };
+  if (!results) return { reason: DAMAGED };
   return { results };
 }
 
-/** Version 1 (milestones 1 to 4): one season, rows keyed by car seat only. */
 /**
  * Sections added to version 2 after its first saves were written are filled
  * in with a new team's defaults, so those saves keep loading without a new
@@ -58,7 +60,9 @@ function withSections(raw: Raw, teams: readonly TeamDef[]): Raw | null {
   const finance = raw.finance ?? fresh.finance;
   if (!isObject(finance) || typeof finance.balance !== 'number' || !Array.isArray(finance.ledger)) return null;
   const drivers = raw.drivers ?? fresh.drivers;
-  if (!Array.isArray(drivers) || drivers.length !== 2 || !drivers.every((d) => isObject(d) && typeof d.driverId === 'string' && typeof d.salary === 'number' && isInt(d.seasonsLeft, 0)) || drivers[0].driverId === drivers[1].driverId) return null;
+  if (!Array.isArray(drivers) || drivers.length !== 2) return null;
+  if (!drivers.every((d) => isObject(d) && typeof d.driverId === 'string' && typeof d.salary === 'number' && isInt(d.seasonsLeft, 0))) return null;
+  if (drivers[0].driverId === drivers[1].driverId) return null;
   const development = raw.development ?? emptyDevelopment();
   if (!readDevelopment(development)) return null;
   const sponsor = raw.sponsor ?? null;
@@ -88,6 +92,7 @@ function readDevelopment(dev: unknown): boolean {
   return dev.delivered.every((d) => isObject(d) && isArea(d.area) && isKind(d.kind) && typeof d.gain === 'number');
 }
 
+/** Version 1 (milestones 1 to 4): one season, rows keyed by car seat only. */
 function fromVersion1(raw: Raw, teams: readonly TeamDef[]): SaveResult {
   const common = readCommon(raw, teams, false);
   if ('reason' in common) return { status: 'unreadable', reason: common.reason };
@@ -97,15 +102,15 @@ function fromVersion1(raw: Raw, teams: readonly TeamDef[]): SaveResult {
     rows: (race.rows as Raw[]).map((r) => ({ ...(r as unknown as RaceRecordRow), driverId: driverIdFor(teams, r.carId as string) })),
   }));
   const career = withSections({ version: 2, seed: raw.seed, playerTeamId: raw.playerTeamId, calendar: raw.calendar, results, season: 1, roundsBefore: 0 }, teams);
-  return career ? { status: 'ok', career: career as unknown as Career } : { status: 'unreadable', reason: 'the data is damaged' };
+  return career ? { status: 'ok', career: career as unknown as Career } : DAMAGED_SAVE;
 }
 
 function fromVersion2(raw: Raw, teams: readonly TeamDef[]): SaveResult {
   const common = readCommon(raw, teams, true);
   if ('reason' in common) return { status: 'unreadable', reason: common.reason };
-  if (!isInt(raw.season, 1) || !isInt(raw.roundsBefore, 0)) return { status: 'unreadable', reason: 'the data is damaged' };
+  if (!isInt(raw.season, 1) || !isInt(raw.roundsBefore, 0)) return DAMAGED_SAVE;
   const career = withSections(raw, teams);
-  return career ? { status: 'ok', career: career as unknown as Career } : { status: 'unreadable', reason: 'the data is damaged' };
+  return career ? { status: 'ok', career: career as unknown as Career } : DAMAGED_SAVE;
 }
 
 function parseOne(text: string, teams: readonly TeamDef[]): SaveResult {
@@ -113,13 +118,13 @@ function parseOne(text: string, teams: readonly TeamDef[]): SaveResult {
   try {
     raw = JSON.parse(text);
   } catch {
-    return { status: 'unreadable', reason: 'the data is damaged' };
+    return DAMAGED_SAVE;
   }
-  if (!isObject(raw) || typeof raw.version !== 'number') return { status: 'unreadable', reason: 'the data is damaged' };
+  if (!isObject(raw) || typeof raw.version !== 'number') return DAMAGED_SAVE;
   if (raw.version > CAREER_VERSION) return { status: 'unreadable', reason: 'it was made by a newer version of the game' };
   if (raw.version === 2) return fromVersion2(raw, teams);
   if (raw.version === 1) return fromVersion1(raw, teams);
-  return { status: 'unreadable', reason: 'the data is damaged' };
+  return DAMAGED_SAVE;
 }
 
 /**

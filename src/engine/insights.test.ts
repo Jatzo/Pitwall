@@ -4,7 +4,8 @@ import { defaultTeams } from '../data/teams.ts';
 import { TRACKS } from '../data/tracks.ts';
 import { rejoinEstimate } from './insights.ts';
 import { runQualifying } from './qualifying.ts';
-import { RaceSim, TUNING } from './race.ts';
+import { RaceSim } from './race.ts';
+import { TUNING } from './tuning.ts';
 
 /** A race run to mid-distance with no incidents, so the order is settled. */
 function midRace(): RaceSim {

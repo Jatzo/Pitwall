@@ -10,6 +10,7 @@
 import { carOverall } from '../data/teams.ts';
 import { Rng, mixSeed } from '../engine/rng.ts';
 import type { CarRatings, TeamDef } from '../engine/types.ts';
+import { money } from './finance.ts';
 import type { Career, Delivery, Development, Project, ProjectKind } from './season.ts';
 
 export type Area = keyof CarRatings;
@@ -53,8 +54,6 @@ export const DEVELOPMENT = {
   deliveredKeep: 20,
 };
 
-const money = (n: number): number => Math.round(n * 100) / 100;
-
 export const kindLabel = (kind: ProjectKind): string => DEVELOPMENT.kinds.find((k) => k.kind === kind)?.label ?? kind;
 
 export function emptyDevelopment(): Development {
@@ -88,6 +87,8 @@ export interface ProjectOption {
   rounds: number;
   /** Points the project adds if it goes well; a bad result gives half. */
   gain: number;
+  /** True when the car's limit cuts the gain below what this kind of project usually brings. */
+  capped: boolean;
   risk: number;
   cost: number;
   /** Why it cannot start now, or null. */
@@ -113,7 +114,7 @@ export function projectOptions(career: Career, teams: readonly TeamDef[]): Proje
         : balance < 0 ? 'Not while the team is in debt'
         : cost > balance ? 'Not enough money'
         : null;
-      return { area, kind: k.kind, label: k.label, rounds: k.rounds, gain, risk: k.risk, cost, blocked };
+      return { area, kind: k.kind, label: k.label, rounds: k.rounds, gain, capped: gain < k.gain, risk: k.risk, cost, blocked };
     }),
   );
 }

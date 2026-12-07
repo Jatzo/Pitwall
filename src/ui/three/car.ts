@@ -144,8 +144,9 @@ export function carParts(): CarParts {
     new THREE.SphereGeometry(0.15, 16, 12).translate(-0.08, 0.76, 0),
   ]);
 
-  const front = [new THREE.Vector3(1.72, 0.33, 0.84), new THREE.Vector3(1.72, 0.33, -0.84)];
-  const rear = [new THREE.Vector3(-1.56, 0.36, 0.8), new THREE.Vector3(-1.56, 0.36, -0.8)];
+  const hub = (w: (typeof WHEELS)[number]) => new THREE.Vector3(w.x, w.radius, w.z);
+  const front = WHEELS.slice(0, 2).map(hub);
+  const rear = WHEELS.slice(2).map(hub);
   const carbon = mergeGeometries([
     // Floor and diffuser.
     box(-1.95, 1.3, 0.04, 0.08, -0.7, 0.7),

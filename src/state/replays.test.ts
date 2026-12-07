@@ -6,7 +6,8 @@ import { runQualifying } from '../engine/qualifying.ts';
 import { RaceSim } from '../engine/race.ts';
 import type { RaceConfig } from '../engine/race.ts';
 import { CommandFeed, STEP_S } from '../engine/replay.ts';
-import { checkReplay, clearReplays, loadReplay, replayConfig, replayRecord, replayRounds, saveReplay, saveWithRoom } from './replays.ts';
+import { REPLAYS_KEY, checkReplay, clearReplays, loadReplay, replayConfig, replayRecord, replayRounds, saveReplay } from './replays.ts';
+import { saveWithRoom } from './store.ts';
 import { fakeStorage } from './fixtures/fakeStorage.ts';
 import { newCareer } from './season.ts';
 import type { Career } from './season.ts';
@@ -81,7 +82,7 @@ describe('replays', () => {
     const kv = fakeStorage(size + 400);
     assert.equal(saveReplay(career(), record, kv), true);
     // The career no longer fits beside the replay, so the replay goes and the career is written.
-    assert.equal(saveWithRoom(kv, 'pitwall.career.v2', 'x'.repeat(600)), true);
+    assert.equal(saveWithRoom(kv, 'pitwall.career.v2', 'x'.repeat(600), [REPLAYS_KEY]), true);
     assert.equal(kv.getItem('pitwall.career.v2')?.length, 600);
     assert.equal(loadReplay(career(), 0, kv), null);
     clearReplays(kv);

@@ -4,7 +4,8 @@
  */
 
 import { Rng, mixSeed } from './rng.ts';
-import { TUNING, carId, raceForm } from './race.ts';
+import { carId, raceForm } from './race.ts';
+import { TUNING } from './tuning.ts';
 import { Track } from './track.ts';
 import type { TrackDef } from './track.ts';
 import { COMPOUNDS } from './tyres.ts';
@@ -30,6 +31,16 @@ export interface QualifyingResult {
 const SESSION_GAIN = 0.12; // track improves between sessions (seconds)
 const QUALI_FUEL_KG = 6;
 
+interface Entrant {
+  id: string;
+  base: number;
+  sigma: number;
+  q1: number | null;
+  q2: number | null;
+  q3: number | null;
+  rng: Rng;
+}
+
 /**
  * `seed` is the race's own seed: part of each driver's race-day form shows in
  * qualifying, the rest is the session's own luck, and each team gets a
@@ -44,16 +55,6 @@ export function runQualifying(
   const geom = new Track(track);
   const w = track.weights;
   const rivalPace = DIFFICULTY[opts.difficulty ?? 'medium'].rivalPace;
-
-  interface Entrant {
-    id: string;
-    base: number;
-    sigma: number;
-    q1: number | null;
-    q2: number | null;
-    q3: number | null;
-    rng: Rng;
-  }
 
   const entrants: Entrant[] = [];
   for (const team of teams) {
@@ -98,16 +99,15 @@ export function runQualifying(
   const sortBy = (list: Entrant[], key: 'q1' | 'q2' | 'q3'): Entrant[] =>
     [...list].sort((a, b) => (a[key] ?? Infinity) - (b[key] ?? Infinity));
 
-  const all = entrants;
-  for (const e of all) e.q1 = attempt(e, 0);
-  const afterQ1 = sortBy(all, 'q1');
-  const cut1 = Math.max(10, Math.ceil(all.length * 0.75));
+  for (const e of entrants) e.q1 = attempt(e, 0);
+  const afterQ1 = sortBy(entrants, 'q1');
+  const cut1 = Math.max(10, Math.ceil(entrants.length * 0.75));
   const inQ2 = afterQ1.slice(0, cut1);
   const outQ1 = afterQ1.slice(cut1);
 
   for (const e of inQ2) e.q2 = attempt(e, 1);
   const afterQ2 = sortBy(inQ2, 'q2');
-  const cut2 = Math.max(5, Math.ceil(all.length * 0.5));
+  const cut2 = Math.max(5, Math.ceil(entrants.length * 0.5));
   const inQ3 = afterQ2.slice(0, cut2);
   const outQ2 = afterQ2.slice(cut2);
 
@@ -121,7 +121,7 @@ export function runQualifying(
     q1: e.q1,
     q2: e.q2,
     q3: e.q3,
-    best: e.q3 ?? e.q2 ?? (e.q1 as number),
+    best: e.q3 ?? e.q2 ?? e.q1 ?? Infinity,
   }));
   return { rows, grid: ordered.map((e) => e.id) };
 }

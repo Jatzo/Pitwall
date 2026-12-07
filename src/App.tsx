@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import { trackById } from './data/tracks.ts';
 import { carOverall } from './data/teams.ts';
 import { scoreRace } from './engine/scoring.ts';
@@ -155,8 +156,8 @@ function Menu({ teams, career, saveProblem, raceSaved, onNew, onContinue, onTeam
 }
 
 export function App() {
-  const [teams, setTeams] = useState<TeamDef[]>(() => loadTeams());
-  const [saved] = useState(() => loadCareer(loadTeams()));
+  const [teams, setTeams] = useState<TeamDef[]>(loadTeams);
+  const [saved] = useState(() => loadCareer(teams));
   const [career, setCareer] = useState<Career | null>(saved.status === 'ok' ? saved.career : null);
   const [saveProblem, setSaveProblem] = useState<string | null>(saved.status === 'unreadable' ? saved.reason : null);
   // A season moved up from an older save is written in the current format at once; the old copy stays as a backup.
@@ -246,7 +247,7 @@ export function App() {
     setScreen(isSeasonOver(career) ? { name: 'season' } : { name: 'hub' });
   };
 
-  let body;
+  let body: ReactNode;
   switch (screen.name) {
     case 'menu':
       body = (
@@ -325,12 +326,12 @@ export function App() {
       ) : null;
       break;
     case 'calendar': {
-      const back = screen.back;
+      const back: Screen = { name: screen.back };
       body = career ? (
         <Calendar
           career={career}
           teams={racing}
-          onBack={() => setScreen(back === 'hub' ? { name: 'hub' } : { name: 'season' })}
+          onBack={() => setScreen(back)}
           replays={replayRounds(career)}
           onReplay={(round) => watchReplay(round, screen)}
         />

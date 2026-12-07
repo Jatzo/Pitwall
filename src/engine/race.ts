@@ -20,7 +20,7 @@ import { DIFFICULTY, TUNING } from './tuning.ts';
 import type { DifficultyLevel } from './tuning.ts';
 import { COMPOUNDS, bestClass, scaledWearRates, tyreClass, tyrePenalty, weatherPenalty, wetWearFactor } from './tyres.ts';
 import type { TyreClass } from './tyres.ts';
-import { DRY_WEATHER, RAIN_THRESHOLD, rainAt } from './weather.ts';
+import { DRY_WEATHER, RAIN_THRESHOLD, generateWeather, rainAt } from './weather.ts';
 import type { WeatherTimeline } from './weather.ts';
 import type {
   Compound,
@@ -32,8 +32,6 @@ import type {
   StrategyPlan,
   TeamDef,
 } from './types.ts';
-
-export { TUNING };
 
 export type CarStatus = 'running' | 'pitLane' | 'out' | 'finished';
 export type RacePhase = 'grid' | 'racing' | 'finished';
@@ -217,8 +215,28 @@ export function raceForm(seed: number, id: string): number {
 }
 
 /** Laps in a full-distance race at this circuit (about 305 km). */
+/** Fuel a car burns on one lap of a track this many metres long, at standard modes. */
+export function fuelBurnPerLap(trackLengthM: number): number {
+  return (TUNING.fuelPerLapRef * trackLengthM) / 5300;
+}
+
 export function referenceRaceLaps(track: TrackDef): number {
   return Math.ceil((TUNING.referenceRaceKm * 1000) / track.lengthM);
+}
+
+/** Laps for a race run at a share of full distance, never fewer than 8. */
+export function raceLaps(track: TrackDef, share: number): number {
+  return Math.max(8, Math.round(referenceRaceLaps(track) * share));
+}
+
+/** How long a race of this many laps is expected to run, in seconds: the weather is drawn over this. */
+export function raceDurationS(track: Track, laps: number): number {
+  return laps * track.refLap * 1.08;
+}
+
+/** The weather for a race, decided by its seed, so the forecast before it and the race itself share it. */
+export function raceWeather(track: Track, laps: number, seed: number): WeatherTimeline {
+  return generateWeather(seed, track.def.rainChance ?? 0, raceDurationS(track, laps));
 }
 
 /**
@@ -314,7 +332,7 @@ export class RaceSim {
       this.wetness = Math.min(1, this.rain * 1.2);
       this.offlineWetness = this.wetness;
     }
-    this.burnPerLap = (TUNING.fuelPerLapRef * this.track.length) / 5300;
+    this.burnPerLap = fuelBurnPerLap(this.track.length);
 
     const defs = new Map<string, { team: TeamDef; driver: DriverDef }>();
     for (const team of cfg.teams) {
@@ -1288,7 +1306,7 @@ export class RaceSim {
       lap: Math.min(this.totalLaps, this.leaderLap() + 1),
       kind,
       carId: carIdValue,
-      ...(otherId === undefined ? {} : { otherId }),
+      otherId,
       message,
     });
   }

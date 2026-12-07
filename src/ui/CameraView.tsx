@@ -3,9 +3,12 @@ import type { CarState, RaceSim } from '../engine/race.ts';
 import { cameraWindow } from './director.ts';
 import type { CameraWindow, Shot } from './director.ts';
 import { carPose } from './markers.ts';
-import { CAMERA_3D_KEY, loadChoice, saveChoice } from './flags.ts';
+import { loadFlag, saveFlag } from '../state/store.ts';
 import { ThreeView } from './three/ThreeView.tsx';
 import { Ground, Marker, garageOrder, mapView } from './TrackMap.tsx';
+
+/** The 3D camera: off by default, because it costs more to draw than the 2D close-up. */
+const CAMERA_3D_KEY = 'pitwall.camera3d';
 
 interface Props {
   sim: RaceSim;
@@ -69,10 +72,10 @@ export function CameraView({ sim, shot, alpha, speed, frame, selectedId, onSelec
   }, []);
   const reduced = useReducedMotion();
   const windowRef = useRef<CameraWindow | null>(null);
-  const [threeD, setThreeD] = useState(() => loadChoice(CAMERA_3D_KEY) && hasWebGL());
+  const [threeD, setThreeD] = useState(() => loadFlag(CAMERA_3D_KEY, false) && hasWebGL());
   const chooseThreeD = (on: boolean) => {
     setThreeD(on);
-    saveChoice(CAMERA_3D_KEY, on);
+    saveFlag(CAMERA_3D_KEY, on);
   };
 
   const label = (

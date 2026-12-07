@@ -5,7 +5,7 @@ import type { Area } from '../state/development.ts';
 import { roundLines } from '../state/finance.ts';
 import type { Career, ProjectKind, SponsorDeal } from '../state/season.ts';
 import { describeObjective, sponsorOffers, sponsorRecord } from '../state/sponsors.ts';
-import { formatAmount, formatMoney } from './money.ts';
+import { amountTone, formatAmount, formatMoney } from './money.ts';
 
 interface Props {
   career: Career;
@@ -46,7 +46,7 @@ export function TeamHQ({ career, teams, editorTeams, onBuy, onSign, onBack }: Pr
     if (lines.length === 0) continue;
     const trackId = career.calendar[r];
     const raced = r < career.results.length;
-    rounds.push({ r, lines, title: raced ? `Round ${r + 1}: ${trackById(trackId).name}` : `Before round ${r + 1}` });
+    rounds.push({ r, lines, total: lines.reduce((s, l) => s + l.amount, 0), title: raced ? `Round ${r + 1}: ${trackById(trackId).name}` : `Before round ${r + 1}` });
   }
 
   return (
@@ -120,7 +120,7 @@ export function TeamHQ({ career, teams, editorTeams, onBuy, onSign, onBack }: Pr
                                 onClick={() => onBuy(area, o.kind)}
                               >
                                 {formatMoney(o.cost)}
-                                {o.gain < DEVELOPMENT.kinds.find((k) => k.kind === o.kind)!.gain && ` (+${o.gain})`}
+                                {o.capped && ` (+${o.gain})`}
                               </button>
                             </td>
                           ))
@@ -211,7 +211,7 @@ export function TeamHQ({ career, teams, editorTeams, onBuy, onSign, onBack }: Pr
           <div className="panel">
             <h3>Money</h3>
             {rounds.length === 0 && <div className="muted small">Nothing booked yet this season.</div>}
-            {rounds.map(({ r, lines, title }) => (
+            {rounds.map(({ r, lines, total, title }) => (
               <div key={r} className="hq-round">
                 <h4 className="hq-h4">{title}</h4>
                 <div className="kv">
@@ -219,7 +219,7 @@ export function TeamHQ({ career, teams, editorTeams, onBuy, onSign, onBack }: Pr
                     <LedgerLine key={i} label={l.label} amount={l.amount} />
                   ))}
                   <span className="strong">Total</span>
-                  <b className={`num ${tone(lines.reduce((s, l) => s + l.amount, 0))}`}>{formatAmount(lines.reduce((s, l) => s + l.amount, 0))}</b>
+                  <b className={`num ${amountTone(total)}`}>{formatAmount(total)}</b>
                 </div>
               </div>
             ))}
@@ -230,13 +230,11 @@ export function TeamHQ({ career, teams, editorTeams, onBuy, onSign, onBack }: Pr
   );
 }
 
-const tone = (n: number) => (n > 0 ? 'good' : n < 0 ? 'bad' : '');
-
 export function LedgerLine({ label, amount }: { label: string; amount: number }) {
   return (
     <>
       <span className="muted">{label}</span>
-      <span className={`num ${tone(amount)}`}>{formatAmount(amount)}</span>
+      <span className={`num ${amountTone(amount)}`}>{formatAmount(amount)}</span>
     </>
   );
 }

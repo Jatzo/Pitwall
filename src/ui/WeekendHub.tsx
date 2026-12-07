@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { fullRaceLaps, trackById } from '../data/tracks.ts';
+import { trackById } from '../data/tracks.ts';
 import { formatLap } from '../engine/format.ts';
 import { wearRatesFor } from '../engine/insights.ts';
 import { runQualifying } from '../engine/qualifying.ts';
 import type { QualifyingResult } from '../engine/qualifying.ts';
-import { RaceSim } from '../engine/race.ts';
+import { RaceSim, raceDurationS, raceLaps, raceWeather } from '../engine/race.ts';
 import { Track } from '../engine/track.ts';
 import { PIT_COMPOUNDS, bestClass } from '../engine/tyres.ts';
-import { RAIN_THRESHOLD, forecast, generateWeather, rainAt } from '../engine/weather.ts';
+import { RAIN_THRESHOLD, forecast, rainAt } from '../engine/weather.ts';
 import type { WeatherTimeline } from '../engine/weather.ts';
 import type { StrategyPlan, TeamDef } from '../engine/types.ts';
 import { AREAS } from '../state/development.ts';
@@ -48,9 +48,8 @@ const LENGTHS = [
 export function WeekendHub({ career, teams, onStart, onCalendar, onHQ }: Props) {
   const round = currentRound(career);
   const trackDef = trackById(career.calendar[round]);
-  const fullLaps = fullRaceLaps(trackDef);
   const [pct, setPct] = useState(0.35);
-  const laps = Math.max(8, Math.round(fullLaps * pct));
+  const laps = raceLaps(trackDef, pct);
   const playerTeam = teams.find((t) => t.id === career.playerTeamId) ?? teams[0];
   const geom = useMemo(() => new Track(trackDef), [trackDef]);
 
@@ -59,9 +58,8 @@ export function WeekendHub({ career, teams, onStart, onCalendar, onHQ }: Props) 
 
   const seed = raceSeed(career, round);
   const rainChance = trackDef.rainChance ?? 0;
-  // The weather is decided with the round, so the forecast here and the race share it.
-  const durationS = laps * geom.refLap * 1.08;
-  const weather = useMemo(() => generateWeather(seed, rainChance, durationS), [seed, rainChance, durationS]);
+  const durationS = raceDurationS(geom, laps);
+  const weather = useMemo(() => raceWeather(geom, laps, seed), [geom, laps, seed]);
   const wetStart = rainAt(weather, 0) > RAIN_THRESHOLD;
   const outlook = forecast(weather, seed, rainChance, 0, 4, durationS / 4);
 
@@ -209,8 +207,7 @@ export function WeekendHub({ career, teams, onStart, onCalendar, onHQ }: Props) 
             )}
           </div>
 
-          {[0, 1].map((n) => {
-            const i = n as 0 | 1;
+          {([0, 1] as const).map((i) => {
             const id = `${playerTeam.id}:${i}`;
             const plan = plans[id];
             if (!plan) return null;

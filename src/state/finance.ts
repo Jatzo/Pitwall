@@ -29,7 +29,10 @@ export const ECONOMY = {
   ledgerRounds: 10,
 } as const;
 
-const money = (n: number): number => Math.round(n * 100) / 100;
+/** A sum of money rounded to the nearest £10,000 (amounts are in millions). */
+export function money(n: number): number {
+  return Math.round(n * 100) / 100;
+}
 
 export function startingBalance(teams: readonly TeamDef[], teamId: string): number {
   const strengths = teams.map((t) => carOverall(t.car));
@@ -40,11 +43,15 @@ export function startingBalance(teams: readonly TeamDef[], teamId: string): numb
   return money(ECONOMY.startMin + ((ECONOMY.startMax - ECONOMY.startMin) * (carOverall(team.car) - lo)) / (hi - lo));
 }
 
+/** The mean of a driver's ratings. */
+export function driverRating(driver: DriverDef): number {
+  const r = Object.values(driver.ratings);
+  return r.reduce((s, v) => s + v, 0) / r.length;
+}
+
 /** Salary per race, from the driver's average rating: 60 earns the least, 90 or more the most. */
 export function salaryFor(driver: DriverDef): number {
-  const r = Object.values(driver.ratings);
-  const avg = r.reduce((s, v) => s + v, 0) / r.length;
-  const k = Math.max(0, Math.min(1, (avg - 60) / 30));
+  const k = Math.max(0, Math.min(1, (driverRating(driver) - 60) / 30));
   return money(ECONOMY.salaryMin + k * (ECONOMY.salaryMax - ECONOMY.salaryMin));
 }
 

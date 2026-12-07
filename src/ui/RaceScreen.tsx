@@ -1,47 +1,35 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { formatLap } from '../engine/format.ts';
 import { RaceSim } from '../engine/race.ts';
 import type { RaceConfig } from '../engine/race.ts';
 import { CommandFeed, STEP_S } from '../engine/replay.ts';
 import type { CommandLog } from '../engine/replay.ts';
 import type { RaceCommand } from '../engine/types.ts';
+import { loadFlag, saveFlag } from '../state/store.ts';
 import { CameraView } from './CameraView.tsx';
 import { CarPanel } from './CarPanel.tsx';
+import { weatherWord } from './Conditions.tsx';
 import { DecisionPrompt } from './DecisionPrompt.tsx';
 import { direct } from './director.ts';
 import type { Direction } from './director.ts';
-import { weatherWord } from './Conditions.tsx';
 import { EventFeed } from './EventFeed.tsx';
 import { nextMoment, watchMoments } from './moments.ts';
-import { boxCall, radioFor, watchRadio } from './radio.ts';
 import type { Moment } from './moments.ts';
+import { boxCall, radioFor, watchRadio } from './radio.ts';
 import { StoryBanner } from './StoryBanner.tsx';
 import type { RaceGlance } from './StoryBanner.tsx';
-import { formatLap } from '../engine/format.ts';
 import { StoryQueue, holdFor, nextStories, watchStories } from './stories.ts';
 import type { Story } from './stories.ts';
 import { TimingTower } from './TimingTower.tsx';
 import { TrackMap } from './TrackMap.tsx';
 
 const SPEEDS = [1, 2, 4, 8, 16, 32];
+/** Most sim steps run in one animation frame; a slow device drops the rest rather than falling behind. */
+const MAX_STEPS_PER_FRAME = 600;
+/** Steps Finish now will run at most: far more than any race takes (about 11 hours of racing). */
+const MAX_FINISH_STEPS = 400_000;
 const PAUSE_KEY = 'pitwall.pauseForMoments';
 const STORIES_KEY = 'pitwall.stories';
-
-/** A race-screen switch remembered between races; on unless turned off. */
-function loadFlag(key: string): boolean {
-  try {
-    return window.localStorage.getItem(key) !== 'false';
-  } catch {
-    return true;
-  }
-}
-
-function saveFlag(key: string, on: boolean): void {
-  try {
-    window.localStorage.setItem(key, String(on));
-  } catch {
-    // Storage unavailable: the preference lasts for this race only.
-  }
-}
 
 function glance(sim: RaceSim): RaceGlance {
   if (sim.phase === 'grid') return { leader: null, gapToSecond: null, fastest: null };
@@ -79,8 +67,8 @@ export function RaceScreen({ config, onFinish, replay, start, onProgress }: Prop
   const [labels, setLabels] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(() => sim.cars.find((c) => c.isPlayer)?.id ?? null);
   const [moment, setMoment] = useState<Moment | null>(null);
-  const [pauseForMoments, setPauseForMoments] = useState(() => loadFlag(PAUSE_KEY));
-  const [storiesOn, setStoriesOn] = useState(() => loadFlag(STORIES_KEY));
+  const [pauseForMoments, setPauseForMoments] = useState(() => loadFlag(PAUSE_KEY, true));
+  const [storiesOn, setStoriesOn] = useState(() => loadFlag(STORIES_KEY, true));
   const [followId, setFollowId] = useState<string | null>(null);
 
   const playingRef = useRef(playing);
@@ -129,7 +117,7 @@ export function RaceScreen({ config, onFinish, replay, start, onProgress }: Prop
         storyClockRef.current += dt;
         accRef.current += dt * speedRef.current;
         let n = 0;
-        while (accRef.current >= STEP_S && n < 600 && sim.phase === 'racing') {
+        while (accRef.current >= STEP_S && n < MAX_STEPS_PER_FRAME && sim.phase === 'racing') {
           feed.step(STEP_S);
           stepsRef.current++;
           accRef.current -= STEP_S;
@@ -146,7 +134,7 @@ export function RaceScreen({ config, onFinish, replay, start, onProgress }: Prop
             break;
           }
         }
-        if (n >= 600) accRef.current = 0;
+        if (n >= MAX_STEPS_PER_FRAME) accRef.current = 0;
         const leadLap = sim.phase === 'racing' ? (sim.standings()[0]?.lap ?? 0) : 0;
         if (leadLap > savedLapRef.current) {
           savedLapRef.current = leadLap;
@@ -156,7 +144,7 @@ export function RaceScreen({ config, onFinish, replay, start, onProgress }: Prop
       alphaRef.current = Math.min(1, accRef.current / STEP_S);
       storyRef.current = storiesOnRef.current ? storyQueueRef.current.current(storyClockRef.current, holdFor(speedRef.current)) : null;
       directionRef.current = direct(sim, directionRef.current, storyClockRef.current, storyRef.current, followRef.current);
-      setFrame((f) => (f + 1) % 1_000_000);
+      setFrame((f) => f + 1);
       if (now - lastTick > 180) {
         lastTick = now;
         setTick((t) => t + 1);
@@ -225,7 +213,7 @@ export function RaceScreen({ config, onFinish, replay, start, onProgress }: Prop
     setMoment(null);
     // Fast-forward to the flag without rendering every step.
     let guard = 0;
-    while (sim.phase === 'racing' && guard < 400_000) {
+    while (sim.phase === 'racing' && guard < MAX_FINISH_STEPS) {
       feed.step(STEP_S);
       stepsRef.current++;
       guard++;

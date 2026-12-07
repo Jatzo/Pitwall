@@ -108,12 +108,13 @@ export function ThreeView({ sim, shot, alpha, frame, speed, reducedMotion, width
     const at = poses[sim.cars.indexOf(target)] ?? { x: 0, z: 0, heading: 0, rolled: 0 };
 
     const aerial = speed >= 8 || reducedMotion;
+    const aspect = Math.max(1, width) / Math.max(1, height);
     let want: CameraPlace;
     let smooth: boolean;
     if (aerial) {
-      const win = cameraWindow(sim.track, { x: at.x, y: at.z, s: target.dist }, speed, reducedMotion, windowRef.current, Math.max(1, width) / Math.max(1, height));
+      const win = cameraWindow(sim.track, { x: at.x, y: at.z, s: target.dist }, speed, reducedMotion, windowRef.current, aspect);
       windowRef.current = win;
-      want = aerialCamera(win, Math.max(1, width) / Math.max(1, height));
+      want = aerialCamera(win, aspect);
       // A window that follows the car is eased; a held window is a cut.
       smooth = !win.fixed;
     } else {

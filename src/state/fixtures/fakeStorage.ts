@@ -1,4 +1,4 @@
-import type { KeyValue } from '../replays.ts';
+import type { KeyValue } from '../store.ts';
 
 /** In-memory storage that can be told to run out of room. */
 export function fakeStorage(limit = Infinity): KeyValue & { data: Map<string, string> } {

@@ -8,7 +8,8 @@ import type { RaceConfig } from '../engine/race.ts';
 import { CommandFeed, STEP_S } from '../engine/replay.ts';
 import { fakeStorage } from './fixtures/fakeStorage.ts';
 import { RACE_KEY, clearRace, loadRace, resumeRace, saveRace } from './raceSave.ts';
-import { REPLAYS_KEY, saveWithRoom } from './replays.ts';
+import { REPLAYS_KEY } from './replays.ts';
+import { saveWithRoom } from './store.ts';
 import { newCareer } from './season.ts';
 import type { Career } from './season.ts';
 

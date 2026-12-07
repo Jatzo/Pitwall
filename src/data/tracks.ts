@@ -1,17 +1,16 @@
-import { referenceRaceLaps } from '../engine/race.ts';
 import type { TrackDef } from '../engine/track.ts';
+
+/** Every circuit's pit lane, sized so a stop costs roughly 22 seconds, as in real life. */
+const PIT_LANE = { entryM: 200, exitM: 270 } as const;
 
 /**
  * Ten fictional circuits. Each layout is a list of key points in metres with
  * the radius of the corner at that point; the lap starts halfway between the
  * first two points, on the start/finish straight. Corner counts, radii and
- * straight lengths follow docs/research/circuit-design.md. The pit lane is
- * sized so a stop costs roughly 22 seconds, as in real life. New circuits are
+ * straight lengths follow docs/research/circuit-design.md. New circuits are
  * added at the end so existing ids and indexes stay put; the season order is
  * set by SEASON_CALENDAR below.
  */
-const PIT_LANE = { entryM: 200, exitM: 270 } as const;
-
 export const TRACKS: readonly TrackDef[] = [
   {
     id: 'silverwood',
@@ -216,9 +215,4 @@ export function trackById(id: string): TrackDef {
   const found = TRACKS.find((t) => t.id === id);
   if (!found) throw new Error(`Unknown track: ${id}`);
   return found;
-}
-
-/** Race distance: about 305 km, as in real grands prix. */
-export function fullRaceLaps(track: TrackDef): number {
-  return referenceRaceLaps(track);
 }

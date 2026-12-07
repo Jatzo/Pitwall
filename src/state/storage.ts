@@ -10,7 +10,8 @@ import { parseSave } from './migrate.ts';
 import type { SaveResult } from './migrate.ts';
 import type { Career } from './season.ts';
 import { RACE_KEY, clearRace } from './raceSave.ts';
-import { REPLAYS_KEY, clearReplays, saveWithRoom } from './replays.ts';
+import { REPLAYS_KEY, clearReplays } from './replays.ts';
+import { browserStorage, readJson, readText, remove, saveWithRoom, writeText } from './store.ts';
 
 const TEAMS_KEY = 'pitwall.teams.v1';
 const CAREER_KEY = 'pitwall.career.v2';
@@ -32,33 +33,6 @@ export interface TeamCustomisation {
 }
 
 export type CustomisationMap = Record<string, TeamCustomisation>;
-
-function readText(key: string): string | null {
-  try {
-    return window.localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function read<T>(key: string): T | null {
-  const raw = readText(key);
-  try {
-    return raw ? (JSON.parse(raw) as T) : null;
-  } catch {
-    return null;
-  }
-}
-
-function write(key: string, value: unknown): boolean {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(value));
-    return true;
-  } catch {
-    // Storage full or unavailable (private mode). The game still works.
-    return false;
-  }
-}
 
 /** Apply saved customisation on top of a base roster. Unknown ids are ignored. */
 export function applyCustomisation(base: TeamDef[], map: CustomisationMap | null): TeamDef[] {
@@ -98,19 +72,15 @@ export function toCustomisation(teams: TeamDef[]): CustomisationMap {
 }
 
 export function loadTeams(): TeamDef[] {
-  return applyCustomisation(defaultTeams(), read<CustomisationMap>(TEAMS_KEY));
+  return applyCustomisation(defaultTeams(), readJson<CustomisationMap>(TEAMS_KEY));
 }
 
 export function saveTeams(teams: TeamDef[]): boolean {
-  return write(TEAMS_KEY, toCustomisation(teams));
+  return writeText(TEAMS_KEY, JSON.stringify(toCustomisation(teams)));
 }
 
 export function resetTeams(): TeamDef[] {
-  try {
-    window.localStorage.removeItem(TEAMS_KEY);
-  } catch {
-    // Storage unavailable (private mode): nothing was saved, so there is nothing to clear.
-  }
+  remove(TEAMS_KEY);
   return defaultTeams();
 }
 
@@ -121,22 +91,12 @@ export function loadCareer(teams: readonly TeamDef[]): SaveResult {
 
 /** Saves the career; when storage is full, this season's replays and then the race in progress are cleared to make room. */
 export function saveCareer(career: Career): void {
-  let storage: Storage | null = null;
-  try {
-    storage = window.localStorage;
-  } catch {
-    // Storage unavailable (private mode). The game still works.
-  }
-  saveWithRoom(storage, CAREER_KEY, JSON.stringify(career), [REPLAYS_KEY, RACE_KEY]);
+  saveWithRoom(browserStorage(), CAREER_KEY, JSON.stringify(career), [REPLAYS_KEY, RACE_KEY]);
 }
 
 export function clearCareer(): void {
-  try {
-    window.localStorage.removeItem(CAREER_KEY);
-    window.localStorage.removeItem(OLD_CAREER_KEY);
-  } catch {
-    // Storage unavailable (private mode): nothing was saved, so there is nothing to clear.
-  }
+  remove(CAREER_KEY);
+  remove(OLD_CAREER_KEY);
   clearReplays();
   clearRace();
 }

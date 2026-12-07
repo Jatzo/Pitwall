@@ -4,28 +4,24 @@
  */
 
 import { defaultTeams } from '../src/data/teams.ts';
-import { TRACKS, fullRaceLaps, trackById } from '../src/data/tracks.ts';
+import { TRACKS, trackById } from '../src/data/tracks.ts';
 import { formatGap, formatLap, formatRaceTime } from '../src/engine/format.ts';
 import { runQualifying } from '../src/engine/qualifying.ts';
-import { RaceSim } from '../src/engine/race.ts';
+import { RaceSim, referenceRaceLaps } from '../src/engine/race.ts';
 import { scoreRace } from '../src/engine/scoring.ts';
-
-function arg(name: string, fallback: string): string {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
-}
+import { STEP_S } from '../src/engine/replay.ts';
+import { arg } from './args.ts';
 
 const track = trackById(arg('track', TRACKS[0].id));
 const seed = Number(arg('seed', '1'));
-const laps = Number(arg('laps', String(fullRaceLaps(track))));
+const laps = Number(arg('laps', String(referenceRaceLaps(track))));
 const teams = defaultTeams();
 
 const quali = runQualifying(track, teams, seed);
 const sim = new RaceSim({ track, teams, grid: quali.grid, laps, seed, playerTeamId: null });
 const t0 = performance.now();
 sim.start();
-const dt = 0.1;
-while (sim.phase !== 'finished') sim.step(dt);
+while (sim.phase !== 'finished') sim.step(STEP_S);
 const ms = performance.now() - t0;
 
 const name = (id: string): string => sim.carById(id)?.driver.code ?? id;
@@ -35,7 +31,8 @@ console.log(`Pole: ${name(quali.grid[0])} ${formatLap(quali.rows[0].best)}   Ref
 const rows = scoreRace(sim.results(), sim.fastestLap?.carId ?? null);
 console.log('\nPos Grid Driver Laps  Gap          Best      Stops Pts  Notes');
 for (const r of rows) {
-  const car = sim.carById(r.carId)!;
+  const car = sim.carById(r.carId);
+  if (!car) continue;
   const gap = r.position === 1 ? formatRaceTime(r.timeS ?? 0) : r.finished ? (r.gapS !== null ? formatGap(r.gapS) : `+${r.lapsDown} lap`) : 'DNF';
   const strat = [car.plan.startCompound, ...car.stops.map((s) => s.compound)].join('');
   console.log(

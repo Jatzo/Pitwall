@@ -7,7 +7,7 @@ import { isSeasonOver } from '../state/season.ts';
 import { AREA_NAMES, kindLabel } from '../state/development.ts';
 import { roundLines } from '../state/finance.ts';
 import { describeObjective, objectiveMet } from '../state/sponsors.ts';
-import { formatAmount, formatMoney } from './money.ts';
+import { amountTone, formatAmount, formatMoney } from './money.ts';
 import { LedgerLine } from './TeamHQ.tsx';
 import { RaceChartsPanel } from './RaceChartsPanel.tsx';
 import type { RaceCharts } from './raceCharts.ts';
@@ -113,7 +113,7 @@ export function ResultsScreen({ career, teams, rows, trackId, laps, charts, onCo
                 <LedgerLine key={i} label={l.label} amount={l.amount} />
               ))}
               <span className="strong">This round</span>
-              <b className={`num ${total > 0 ? 'good' : total < 0 ? 'bad' : ''}`}>{formatAmount(total)}</b>
+              <b className={`num ${amountTone(total)}`}>{formatAmount(total)}</b>
               <span className="strong">Balance</span>
               <b className={`num ${career.finance.balance < 0 ? 'bad' : ''}`}>{formatMoney(career.finance.balance)}</b>
             </div>

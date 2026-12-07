@@ -34,7 +34,8 @@ export interface PlanContext {
   jitter?: { rng: Rng; seconds: number };
 }
 
-const WEAR_LIMIT = 0.97;
+/** Tyre wear at which a stint is planned to end: just short of a puncture. */
+export const WEAR_LIMIT = 0.97;
 const MAX_STOPS = 3;
 const MIN_STINT = 3;
 // Planning cost for ignoring the two-compound rule. Deliberately higher than the

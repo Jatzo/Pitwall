@@ -8,3 +8,8 @@ export function formatMoney(m: number): string {
 export function formatAmount(m: number): string {
   return m > 0 ? `+${formatMoney(m)}` : formatMoney(m);
 }
+
+/** The class that colours an amount: green for money in, red for money out. */
+export function amountTone(m: number): string {
+  return m > 0 ? 'good' : m < 0 ? 'bad' : '';
+}

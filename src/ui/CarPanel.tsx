@@ -3,7 +3,7 @@ import { formatGap, formatLap } from '../engine/format.ts';
 import { burnPerLap, fuelLapsSpare, rejoinEstimate, tyreLapsLeft, wearRatesFor } from '../engine/insights.ts';
 import type { CarState, RaceSim } from '../engine/race.ts';
 import { TUNING } from '../engine/tuning.ts';
-import { CLIFF_START, COMPOUNDS, PIT_COMPOUNDS } from '../engine/tyres.ts';
+import { CLIFF_START, COMPOUNDS, PIT_COMPOUNDS, clamp01 } from '../engine/tyres.ts';
 import type { EngineMode, PaceMode, RaceCommand, StrategyPlan } from '../engine/types.ts';
 import { TeamLogo } from './TeamLogo.tsx';
 import { Conditions } from './Conditions.tsx';
@@ -37,7 +37,7 @@ const ENGINE: { id: EngineMode; label: string; hint: string }[] = [
 function Meter({ value, color, mark }: { value: number; color: string; mark?: number }) {
   return (
     <div className="meter" role="meter" aria-valuenow={Math.round(value * 100)} aria-valuemin={0} aria-valuemax={100}>
-      <i style={{ width: `${Math.max(0, Math.min(1, value)) * 100}%`, background: color }} />
+      <i style={{ width: `${clamp01(value) * 100}%`, background: color }} />
       {mark !== undefined && <b style={{ left: `${mark * 100}%` }} />}
     </div>
   );
@@ -50,7 +50,7 @@ function CarPanelView({ sim, car, dispatch, following, onFollow, readOnly = fals
   const wearColor = wearPct > CLIFF_START ? 'var(--bad)' : wearPct > 0.5 ? 'var(--warn)' : 'var(--good)';
   const lapsLeft = tyreLapsLeft(sim, car);
   const spare = fuelLapsSpare(sim, car);
-  const fuelFrac = car.fuel / (sim.totalLaps * burnPerLap(sim) + 1.5);
+  const fuelFrac = car.fuel / (sim.totalLaps * burnPerLap(sim) + TUNING.fuelMarginKg);
   const remaining = sim.totalLaps - car.lap;
   const rates = wearRatesFor(sim.track.def, car.team, car.driver);
   const gap = sim.gapToAhead(car);

@@ -30,13 +30,12 @@ export const COMPOUNDS: Record<Compound, CompoundSpec> = {
 
 /** Wear per lap for every compound, given a multiplier for the circuit, car and driver. */
 export function scaledWearRates(k: number): Record<Compound, number> {
-  return {
-    S: COMPOUNDS.S.wearPerLap * k,
-    M: COMPOUNDS.M.wearPerLap * k,
-    H: COMPOUNDS.H.wearPerLap * k,
-    I: COMPOUNDS.I.wearPerLap * k,
-    W: COMPOUNDS.W.wearPerLap * k,
-  };
+  return Object.fromEntries(Object.entries(COMPOUNDS).map(([c, spec]) => [c, spec.wearPerLap * k])) as Record<Compound, number>;
+}
+
+/** A value held between 0 and 1. */
+export function clamp01(v: number): number {
+  return Math.min(1, Math.max(0, v));
 }
 
 /** The slicks, in the order the strategy planner tries them. */
@@ -61,7 +60,7 @@ export function tyreClass(compound: Compound): TyreClass {
  * 0.56 (intermediate to wet).
  */
 export function weatherPenalty(compound: Compound, wetness: number): number {
-  const w = Math.min(1, Math.max(0, wetness));
+  const w = clamp01(wetness);
   const cls = tyreClass(compound);
   if (cls === 'slick') return w === 0 ? 0 : 14 * w ** 1.3;
   if (cls === 'inter') return w < 0.4 ? 2.5 * (1 - w / 0.4) ** 2 : 6 * (w - 0.4) ** 1.5;
@@ -96,7 +95,7 @@ export function bestClass(wetness: number, current?: TyreClass, margin = 0.4): T
  * Exactly 1 for slicks on a dry track.
  */
 export function wetWearFactor(compound: Compound, wetness: number): number {
-  const w = Math.min(1, Math.max(0, wetness));
+  const w = clamp01(wetness);
   const cls = tyreClass(compound);
   if (cls === 'slick') return 1 - 0.3 * Math.min(1, w / 0.3);
   if (cls === 'inter') return 1 + (3 * Math.max(0, 0.3 - w)) / 0.3;

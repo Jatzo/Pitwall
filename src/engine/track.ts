@@ -10,6 +10,7 @@
  */
 
 import { buildCircuit } from './circuitBuilder.ts';
+import { TUNING } from './tuning.ts';
 import type { LayoutPoint } from './circuitBuilder.ts';
 
 export interface TrackDef {
@@ -61,10 +62,8 @@ export interface DrsZone {
 
 const SPACING_M = 5;
 const V_MAX = 86; // m/s, about 310 km/h
-// Traction-limited at low speed, power-limited above about 180 km/h. The race engine allows 9 m/s^2.
-const ACCEL = 9;
+// Traction-limited at low speed (TUNING.maxAccel), power-limited above about 180 km/h; braking at TUNING.maxBrake.
 const POWER = 450; // m^2/s^3: acceleration times speed
-const BRAKE = 40; // m/s^2
 // Lateral grip a = GRIP_LOW + GRIP_AERO * v^2: about 2 g in a hairpin, over 4 g in a fast sweeper.
 const GRIP_LOW = 20;
 const GRIP_AERO = 0.0035;
@@ -144,12 +143,12 @@ export class Track {
       for (let i = 0; i < 2 * n; i++) {
         const a = i % n;
         const b = (i + 1) % n;
-        v[b] = Math.min(v[b], Math.sqrt(v[a] * v[a] + 2 * Math.min(ACCEL, POWER / Math.max(v[a], 1)) * step));
+        v[b] = Math.min(v[b], Math.sqrt(v[a] * v[a] + 2 * Math.min(TUNING.maxAccel, POWER / Math.max(v[a], 1)) * step));
       }
       for (let i = 2 * n; i > 0; i--) {
         const a = (i - 1) % n;
         const b = i % n;
-        v[a] = Math.min(v[a], Math.sqrt(v[b] * v[b] + 2 * BRAKE * step));
+        v[a] = Math.min(v[a], Math.sqrt(v[b] * v[b] + 2 * TUNING.maxBrake * step));
       }
     }
     let phys = 0;
@@ -314,13 +313,7 @@ export class Track {
     const { n, step, curvature, length } = this;
     const straight = new Uint8Array(n);
     for (let i = 0; i < n; i++) straight[i] = Math.abs(curvature[i]) < 1 / 1100 ? 1 : 0;
-    let anchor = -1;
-    for (let i = 0; i < n; i++) {
-      if (!straight[i]) {
-        anchor = i;
-        break;
-      }
-    }
+    const anchor = straight.findIndex((s) => !s);
     if (anchor < 0) return [];
 
     const runs: { start: number; len: number }[] = [];
@@ -342,15 +335,11 @@ export class Track {
     const chosen = candidates.slice(0, wanted);
     return chosen
       .map((r) => {
-        const startS = this.wrapLen(r.start * step + 20);
-        const endS = this.wrapLen((r.start + r.len) * step - 70);
-        return { detect: this.wrapLen(startS - 130), start: startS, end: endS };
+        const startS = this.wrap(r.start * step + 20);
+        const endS = this.wrap((r.start + r.len) * step - 70);
+        return { detect: this.wrap(startS - 130), start: startS, end: endS };
       })
       .sort((a, b) => a.start - b.start);
-  }
-
-  private wrapLen(s: number): number {
-    return this.wrap(s);
   }
 
   private buildOvertakeMap(): Float64Array {

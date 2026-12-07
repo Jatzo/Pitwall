@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { RaceSim } from '../engine/race.ts';
+import { RaceSim, referenceRaceLaps } from '../engine/race.ts';
 import { Track } from '../engine/track.ts';
 import { defaultTeams } from './teams.ts';
-import { SEASON_CALENDAR, TRACKS, fullRaceLaps, trackById } from './tracks.ts';
+import { SEASON_CALENDAR, TRACKS, trackById } from './tracks.ts';
 
 describe('circuits', () => {
   it('have unique ids and names, a summary, and weights that add up to one', () => {
@@ -19,7 +19,7 @@ describe('circuits', () => {
 
   it('run about 305 km at full distance', () => {
     for (const t of TRACKS) {
-      const km = (fullRaceLaps(t) * t.lengthM) / 1000;
+      const km = (referenceRaceLaps(t) * t.lengthM) / 1000;
       assert.ok(km >= 305 && km < 310, `${t.id}: ${km} km`);
     }
   });

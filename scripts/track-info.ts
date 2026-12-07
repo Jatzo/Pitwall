@@ -7,7 +7,8 @@
  */
 
 import { writeFileSync } from 'node:fs';
-import { SEASON_CALENDAR, fullRaceLaps, trackById } from '../src/data/tracks.ts';
+import { SEASON_CALENDAR, trackById } from '../src/data/tracks.ts';
+import { referenceRaceLaps } from '../src/engine/race.ts';
 import { Track } from '../src/engine/track.ts';
 
 const COLS = 5;
@@ -24,7 +25,7 @@ SEASON_CALENDAR.forEach((id, k) => {
   console.log(
     `${String(k + 1).padStart(2)} ${def.id.padEnd(14)} ${(t.length / 1000).toFixed(2)} km  avg ${t.refAvgKph.toFixed(0)} km/h  ` +
       `${Math.min(...kph).toFixed(0)}-${Math.max(...kph).toFixed(0)} km/h  corners ${t.corners.length}  DRS ${t.drsZones.length}  ` +
-      `laps ${fullRaceLaps(def)}  speed scale ${(physical / t.refLap).toFixed(2)}`,
+      `laps ${referenceRaceLaps(def)}  speed scale ${(physical / t.refLap).toFixed(2)}`,
   );
 
   const b = t.bounds;

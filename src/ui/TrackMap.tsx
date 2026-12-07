@@ -1,4 +1,4 @@
-import { memo, useMemo } from 'react';
+import { memo } from 'react';
 import type { CarState, RaceSim } from '../engine/race.ts';
 import { hashString } from '../engine/rng.ts';
 import { PIT_LANE_OFFSET_M } from '../engine/track.ts';
@@ -32,22 +32,16 @@ function f(n: number): string {
 }
 
 /** The map's view of a circuit: its bounds plus a margin, in whole metres. */
-export function mapView(t: Track): { x: number; y: number; w: number; h: number; box: string } {
+export function mapView(t: Track): { x: number; y: number; w: number; h: number; box: string; size: number } {
   const size = Math.max(t.bounds.maxX - t.bounds.minX, t.bounds.maxY - t.bounds.minY);
   const pad = size * 0.08;
-  const x = Number((t.bounds.minX - pad).toFixed(0));
-  const y = Number((t.bounds.minY - pad).toFixed(0));
-  const w = Number((t.bounds.maxX - t.bounds.minX + pad * 2).toFixed(0));
-  const h = Number((t.bounds.maxY - t.bounds.minY + pad * 2).toFixed(0));
-  return { x, y, w, h, box: `${x} ${y} ${w} ${h}` };
+  const x = Math.round(t.bounds.minX - pad);
+  const y = Math.round(t.bounds.minY - pad);
+  const w = Math.round(t.bounds.maxX - t.bounds.minX + pad * 2);
+  const h = Math.round(t.bounds.maxY - t.bounds.minY + pad * 2);
+  return { x, y, w, h, box: `${x} ${y} ${w} ${h}`, size };
 }
 
-/** The ground is built once per race and shared by the map and the camera, which draw the same thing. */
-const groundCache = new WeakMap<RaceSim, unknown>();
-function once<T>(sim: RaceSim, make: () => T): T {
-  if (!groundCache.has(sim)) groundCache.set(sim, make());
-  return groundCache.get(sim) as T;
-}
 
 /** Open or closed outlines joined into one path. */
 function pathOf(shapes: readonly (readonly Pt[])[], close: boolean): string {
@@ -68,78 +62,92 @@ function dotsPath(dots: readonly Dot[]): string {
   return d;
 }
 
+/** The ground's shapes, worked out from the circuit and its setting. */
+function buildGround(sim: RaceSim) {
+  const t = sim.track;
+  const setting = settingFor(t.def.id);
+  const look = LOOKS[setting];
+  const sc = buildScenery(t, setting, hashString(t.def.id));
+  const road = sc.half * 2;
+  const e = sc.extent;
+  const cx = (e.minX + e.maxX) / 2;
+  const cy = (e.minY + e.maxY) / 2;
+  const reach = Math.hypot(e.maxX - e.minX, e.maxY - e.minY) / 2;
+  const stripes: number[] = [];
+  if (look.stripe) for (let x = cx - reach; x < cx + reach; x += 120) stripes.push(x);
+  const drs = t.drsZones.map((z) => {
+    let d = '';
+    const len = z.start <= z.end ? z.end - z.start : t.length - z.start + z.end;
+    for (let s = 0; s <= len; s += 15) {
+      const p = t.pointAt(z.start + s);
+      d += `${s === 0 ? 'M' : 'L'}${f(p.x)},${f(p.y)}`;
+    }
+    return d;
+  });
+  const line = (s: number, half: number) => {
+    const p = t.pointAt(s);
+    const dx = Math.sin(p.heading) * half;
+    const dy = -Math.cos(p.heading) * half;
+    return { x1: p.x - dx, y1: p.y - dy, x2: p.x + dx, y2: p.y + dy };
+  };
+  const areas = (kind: Area['kind']) => sc.areas.filter((a) => a.kind === kind);
+  const toned = <T extends { tone?: number }>(items: readonly T[], colours: readonly string[]) =>
+    colours.map((colour, i) => ({ colour, items: items.filter((it) => (it.tone ?? 0) % colours.length === i) }));
+  return {
+    look,
+    sc,
+    road,
+    tilt: (t.pointAt(0).heading * 180) / Math.PI,
+    centre: { cx, cy, reach },
+    stripes,
+    gravel: pathOf(areas('gravel').map((a) => a.points), true),
+    runoff: pathOf(areas('runoff').map((a) => a.points), true),
+    blocks: toned(areas('block'), look.blocks).map((g) => ({ colour: g.colour, d: pathOf(g.items.map((a) => a.points), true) })),
+    stands: pathOf(areas('stand').map((a) => a.points), true),
+    rows: pathOf(areas('stand').flatMap((a) => a.rows ?? []), false),
+    building: pathOf(areas('building').map((a) => a.points), true),
+    barriers: pathOf(sc.lines.filter((l) => l.kind === 'barrier').map((l) => l.points), false),
+    kerbs: pathOf(sc.lines.filter((l) => l.kind === 'kerb').map((l) => l.points), false),
+    trees: toned(sc.dots.filter((d) => d.kind === 'tree'), look.trees).map((g) => ({ colour: g.colour, d: dotsPath(g.items) })),
+    rocks: toned(sc.dots.filter((d) => d.kind === 'rock'), look.rocks).map((g) => ({ colour: g.colour, d: dotsPath(g.items) })),
+    drs,
+    start: line(0, road * 0.5),
+    sectors: t.sectorLines.map((s) => line(s, road * 0.5)),
+    pit: t.pitLanePath(),
+    garages: garageOrder(sim).map((id, slot, all) => {
+      const p = t.pitLanePoint(t.garageU(slot, all.length));
+      const team = sim.cars.find((c) => c.team.id === id)!.team;
+      const out = (PIT_LANE_OFFSET_M * 0.55) * t.outside;
+      return {
+        id,
+        colour: team.colors.primary,
+        x: p.x + Math.sin(p.heading) * out,
+        y: p.y - Math.cos(p.heading) * out,
+        angle: (p.heading * 180) / Math.PI,
+      };
+    }),
+    d: t.svgPath(1),
+  };
+}
+
+/** The ground is built once per race and shared by the map and the camera, which draw the same thing. */
+const groundCache = new WeakMap<RaceSim, ReturnType<typeof buildGround>>();
+function groundOf(sim: RaceSim): ReturnType<typeof buildGround> {
+  let ground = groundCache.get(sim);
+  if (!ground) {
+    ground = buildGround(sim);
+    groundCache.set(sim, ground);
+  }
+  return ground;
+}
+
 /**
  * The static map: the setting, run-off, kerbs, road, pit lane, garages and
  * corner tags. It renders once per race in its own SVG under the cars, so a
  * frame repaints only the car layer.
  */
 export const Ground = memo(function Ground({ sim, viewBox }: { sim: RaceSim; viewBox: string }) {
-  const t = sim.track;
-  const geo = useMemo(() => once(sim, () => {
-    const setting = settingFor(t.def.id);
-    const look = LOOKS[setting];
-    const sc = buildScenery(t, setting, hashString(t.def.id));
-    const road = sc.half * 2;
-    const e = sc.extent;
-    const cx = (e.minX + e.maxX) / 2;
-    const cy = (e.minY + e.maxY) / 2;
-    const reach = Math.hypot(e.maxX - e.minX, e.maxY - e.minY) / 2;
-    const stripes: number[] = [];
-    if (look.stripe) for (let x = cx - reach; x < cx + reach; x += 120) stripes.push(x);
-    const drs = t.drsZones.map((z) => {
-      let d = '';
-      const len = z.start <= z.end ? z.end - z.start : t.length - z.start + z.end;
-      for (let s = 0; s <= len; s += 15) {
-        const p = t.pointAt(z.start + s);
-        d += `${s === 0 ? 'M' : 'L'}${f(p.x)},${f(p.y)}`;
-      }
-      return d;
-    });
-    const line = (s: number, half: number) => {
-      const p = t.pointAt(s);
-      const dx = Math.sin(p.heading) * half;
-      const dy = -Math.cos(p.heading) * half;
-      return { x1: p.x - dx, y1: p.y - dy, x2: p.x + dx, y2: p.y + dy };
-    };
-    const areas = (kind: Area['kind']) => sc.areas.filter((a) => a.kind === kind);
-    const toned = <T extends { tone?: number }>(items: readonly T[], colours: readonly string[]) =>
-      colours.map((colour, i) => ({ colour, items: items.filter((it) => (it.tone ?? 0) % colours.length === i) }));
-    return {
-      look,
-      sc,
-      road,
-      tilt: (t.pointAt(0).heading * 180) / Math.PI,
-      centre: { cx, cy, reach },
-      stripes,
-      gravel: pathOf(areas('gravel').map((a) => a.points), true),
-      runoff: pathOf(areas('runoff').map((a) => a.points), true),
-      blocks: toned(areas('block'), look.blocks).map((g) => ({ colour: g.colour, d: pathOf(g.items.map((a) => a.points), true) })),
-      stands: pathOf(areas('stand').map((a) => a.points), true),
-      rows: pathOf(areas('stand').flatMap((a) => a.rows ?? []), false),
-      building: pathOf(areas('building').map((a) => a.points), true),
-      barriers: pathOf(sc.lines.filter((l) => l.kind === 'barrier').map((l) => l.points), false),
-      kerbs: pathOf(sc.lines.filter((l) => l.kind === 'kerb').map((l) => l.points), false),
-      trees: toned(sc.dots.filter((d) => d.kind === 'tree'), look.trees).map((g) => ({ colour: g.colour, d: dotsPath(g.items) })),
-      rocks: toned(sc.dots.filter((d) => d.kind === 'rock'), look.rocks).map((g) => ({ colour: g.colour, d: dotsPath(g.items) })),
-      drs,
-      start: line(0, road * 0.5),
-      sectors: t.sectorLines.map((s) => line(s, road * 0.5)),
-      pit: t.pitLanePath(),
-      garages: garageOrder(sim).map((id, slot, all) => {
-        const p = t.pitLanePoint(t.garageU(slot, all.length));
-        const team = sim.cars.find((c) => c.team.id === id)!.team;
-        const out = (PIT_LANE_OFFSET_M * 0.55) * t.outside;
-        return {
-          id,
-          colour: team.colors.primary,
-          x: p.x + Math.sin(p.heading) * out,
-          y: p.y - Math.cos(p.heading) * out,
-          angle: (p.heading * 180) / Math.PI,
-        };
-      }),
-      d: t.svgPath(1),
-    };
-  }), [t, sim]);
+  const geo = groundOf(sim);
   const { look, sc, road, centre } = geo;
   const e = sc.extent;
   const fill = (kind: 'water' | 'shore' | 'patch') => (kind === 'water' ? look.water : kind === 'shore' ? look.shore : look.patch);
@@ -282,8 +290,7 @@ export function Marker({
 
 export function TrackMap({ sim, selectedId, onSelect, alpha, showAllLabels, spotlight = [] }: Props) {
   const t = sim.track;
-  const vb = mapView(t).box;
-  const size = Math.max(t.bounds.maxX - t.bounds.minX, t.bounds.maxY - t.bounds.minY);
+  const { box: vb, size } = mapView(t);
   const r = size * 0.015;
 
   const order = sim.standings();

@@ -13,10 +13,10 @@ import type { CommandLog } from '../engine/replay.ts';
 import type { Difficulty, StrategyPlan, TeamDef } from '../engine/types.ts';
 import type { WeatherTimeline } from '../engine/weather.ts';
 import type { Career } from './season.ts';
+import { browserStorage, readJson, remove, writeText } from './store.ts';
+import type { KeyValue } from './store.ts';
 
 export const REPLAYS_KEY = 'pitwall.replays.v1';
-
-export type KeyValue = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 export interface ReplayRecord {
   round: number;
@@ -43,51 +43,13 @@ interface Store {
   replays: ReplayRecord[];
 }
 
-export function browserStorage(): KeyValue | null {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
-
 function readStore(kv: KeyValue | null): Store | null {
-  try {
-    const raw = kv?.getItem(REPLAYS_KEY);
-    const store = raw ? (JSON.parse(raw) as Store) : null;
-    return store && store.version === 1 && Array.isArray(store.replays) ? store : null;
-  } catch {
-    return null;
-  }
+  const store = readJson<Store>(REPLAYS_KEY, kv);
+  return store && store.version === 1 && Array.isArray(store.replays) ? store : null;
 }
 
 export function clearReplays(kv: KeyValue | null = browserStorage()): void {
-  try {
-    kv?.removeItem(REPLAYS_KEY);
-  } catch {
-    // Nothing to clear.
-  }
-}
-
-/**
- * Writes a value, and while storage is full, removes the spare keys one at a time, trying again after
- * each. By default only the replays are spare.
- */
-export function saveWithRoom(kv: KeyValue | null, key: string, text: string, spare: readonly string[] = [REPLAYS_KEY]): boolean {
-  if (!kv) return false;
-  for (let i = 0; ; i++) {
-    try {
-      kv.setItem(key, text);
-      return true;
-    } catch {
-      if (i >= spare.length) return false;
-      try {
-        kv.removeItem(spare[i]);
-      } catch {
-        // Nothing to remove.
-      }
-    }
-  }
+  remove(REPLAYS_KEY, kv);
 }
 
 /** A race as it stands: everything a replay keeps except the finishing order. */
@@ -123,14 +85,10 @@ export function saveReplay(career: Career, record: ReplayRecord, kv: KeyValue | 
     season: career.season,
     replays: [...(same ? old.replays.filter((r) => r.round !== record.round) : []), record],
   };
-  try {
-    kv?.setItem(REPLAYS_KEY, JSON.stringify(store));
-    return !!kv;
-  } catch {
-    // Storage is full: drop the replays rather than crowd out the career save.
-    clearReplays(kv);
-    return false;
-  }
+  if (writeText(REPLAYS_KEY, JSON.stringify(store), kv)) return true;
+  // Storage is full: drop the replays rather than crowd out the career save.
+  clearReplays(kv);
+  return false;
 }
 
 export function loadReplay(career: Career, round: number, kv: KeyValue | null = browserStorage()): ReplayRecord | null {

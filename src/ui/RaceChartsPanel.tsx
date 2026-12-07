@@ -78,7 +78,10 @@ function LineChart({ title, series, totalLaps, value, domain, format, safetyCarL
     const lap = Math.round(((e.clientX - box.left - M.left) / plotW) * (totalLaps - 1)) + 1;
     setHoverLap(lap >= 1 && lap <= totalLaps ? lap : null);
   };
-  const readout = hoverLap === null ? [] : series.map((s) => ({ s, lap: s.laps.find((l) => l.lap === hoverLap) })).filter((r) => r.lap);
+  const readout = series.flatMap((s) => {
+    const lap = hoverLap === null ? undefined : s.laps.find((l) => l.lap === hoverLap);
+    return lap ? [{ s, lap }] : [];
+  });
 
   return (
     <figure className="chart">
@@ -139,9 +142,9 @@ function LineChart({ title, series, totalLaps, value, domain, format, safetyCarL
             {readout.map(({ s, lap }) => (
               <div key={s.carId}>
                 <i style={{ background: `var(--viz-${s.slot})` }} />
-                {s.code} <span className="num">{format(value(lap!))}</span>
-                {lap!.pit && <span className="muted"> pit</span>}
-                {lap!.safetyCar && <span className="muted"> SC</span>}
+                {s.code} <span className="num">{format(value(lap))}</span>
+                {lap.pit && <span className="muted"> pit</span>}
+                {lap.safetyCar && <span className="muted"> SC</span>}
               </div>
             ))}
           </div>

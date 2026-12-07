@@ -30,9 +30,10 @@ export interface ForecastWindow {
 
 /** Rain lighter than this does not wet the track and does not count as rain. */
 export const RAIN_THRESHOLD = 0.05;
-export const DRY_WEATHER: WeatherTimeline = { stepS: 30, durationS: 0, rain: [] };
+/** Seconds between weather samples. */
+const WEATHER_STEP_S = 30;
+export const DRY_WEATHER: WeatherTimeline = { stepS: WEATHER_STEP_S, durationS: 0, rain: [] };
 
-const STEP_S = 30;
 const SPELL_MIN_S = 8 * 60;
 const SPELL_MAX_S = 35 * 60;
 const SECOND_SPELL_CHANCE = 0.35;
@@ -41,8 +42,8 @@ const FORECAST_WINDOW_S = 300;
 /** The rain for one race: none, or one or two spells with a ramp in and out. */
 export function generateWeather(seed: number, rainChance: number, durationS: number): WeatherTimeline {
   const rng = new Rng(mixSeed(seed, 'weather'));
-  if (!rng.chance(rainChance)) return { stepS: STEP_S, durationS, rain: [] };
-  const rain = new Array<number>(Math.ceil(durationS / STEP_S) + 1).fill(0);
+  if (!rng.chance(rainChance)) return { stepS: WEATHER_STEP_S, durationS, rain: [] };
+  const rain = new Array<number>(Math.ceil(durationS / WEATHER_STEP_S) + 1).fill(0);
   const spells = rng.chance(SECOND_SPELL_CHANCE) ? 2 : 1;
   for (let k = 0; k < spells; k++) {
     const length = rng.range(SPELL_MIN_S, SPELL_MAX_S);
@@ -51,13 +52,13 @@ export function generateWeather(seed: number, rainChance: number, durationS: num
     const peak = rng.range(0.15, 1);
     const ramp = Math.min(length / 3, 300);
     for (let i = 0; i < rain.length; i++) {
-      const t = i * STEP_S - start;
+      const t = i * WEATHER_STEP_S - start;
       if (t < 0 || t > length) continue;
       const shape = Math.min(1, t / ramp, (length - t) / ramp);
       rain[i] = Math.max(rain[i], peak * shape);
     }
   }
-  return { stepS: STEP_S, durationS, rain };
+  return { stepS: WEATHER_STEP_S, durationS, rain };
 }
 
 /** Rain intensity at a moment. After the timeline ends the last sample holds. */

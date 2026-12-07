@@ -13,16 +13,16 @@
  * teammates stop on the same lap.
  */
 
-import { defaultTeams } from '../src/data/teams.ts';
-import { SEASON_CALENDAR, fullRaceLaps, trackById } from '../src/data/tracks.ts';
+import { carOverall, defaultTeams } from '../src/data/teams.ts';
+import { SEASON_CALENDAR, trackById } from '../src/data/tracks.ts';
 import { runQualifying } from '../src/engine/qualifying.ts';
-import { RaceSim } from '../src/engine/race.ts';
+import { RaceSim, raceLaps, raceWeather } from '../src/engine/race.ts';
 import { scoreRace } from '../src/engine/scoring.ts';
 import { Track } from '../src/engine/track.ts';
 import { DIFFICULTY, TUNING } from '../src/engine/tuning.ts';
 import { bestClass, tyreClass } from '../src/engine/tyres.ts';
 import type { Difficulty, TeamDef } from '../src/engine/types.ts';
-import { RAIN_THRESHOLD, generateWeather } from '../src/engine/weather.ts';
+import { RAIN_THRESHOLD } from '../src/engine/weather.ts';
 import { AREAS, carryOver, deliverProjects, projectOptions, startProject } from '../src/state/development.ts';
 import type { Area, ProjectOption } from '../src/state/development.ts';
 import { effectiveTeams } from '../src/state/effectiveTeams.ts';
@@ -30,11 +30,8 @@ import { settleRace } from '../src/state/finance.ts';
 import { SPONSORS, chooseSponsor, objectiveMet, sponsorOffers } from '../src/state/sponsors.ts';
 import { isSeasonOver, newCareer, raceSeed, recordRace, teamStandings } from '../src/state/season.ts';
 import type { Career } from '../src/state/season.ts';
-
-function arg(name: string, fallback: string): string {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
-}
+import { STEP_S } from '../src/engine/replay.ts';
+import { arg, choice } from './args.ts';
 
 const seasons = Number(arg('seasons', '3'));
 const seeds = Number(arg('seeds', '2'));
@@ -43,7 +40,7 @@ const fraction = Number(arg('fraction', '0.35'));
 const reserve = Number(arg('reserve', '2'));
 const tier = SPONSORS.tiers.findIndex((t) => t.tier === arg('sponsor', 'balanced'));
 if (tier < 0) throw new Error(`--sponsor must be one of ${SPONSORS.tiers.map((t) => t.tier).join(', ')}`);
-const difficulty = arg('difficulty', 'medium') as Difficulty;
+const difficulty = choice<Difficulty>('difficulty', ['easy', 'medium', 'hard'], 'medium');
 if (!(difficulty in DIFFICULTY)) throw new Error('--difficulty must be easy, medium or hard');
 const rivalPace = arg('rival-pace', 'on');
 // A measuring switch only: the game never changes this table while it runs.
@@ -54,7 +51,7 @@ const geoms = new Map(SEASON_CALENDAR.map((id) => [id, new Track(trackById(id))]
 // Seconds a lap for one point in each area, from the engine's own numbers, averaged over the calendar.
 const weights = SEASON_CALENDAR.map((id) => trackById(id).weights);
 const avgWeight = (k: 'power' | 'aero' | 'chassis') => weights.reduce((s, w) => s + w[k], 0) / weights.length;
-const lapsPerRace = SEASON_CALENDAR.reduce((s, id) => s + Math.max(8, Math.round(fullRaceLaps(trackById(id)) * fraction)), 0) / SEASON_CALENDAR.length;
+const lapsPerRace = SEASON_CALENDAR.reduce((s, id) => s + raceLaps(trackById(id), fraction), 0) / SEASON_CALENDAR.length;
 const SECONDS_PER_POINT: Record<Area, number> = {
   power: avgWeight('power') * TUNING.carSecPerPoint,
   aero: avgWeight('aero') * TUNING.carSecPerPoint,
@@ -85,9 +82,9 @@ function raceOnce(career: Career): Career {
   const teams = effectiveTeams(editor, career);
   const round = career.results.length;
   const def = trackById(career.calendar[round]);
-  const laps = Math.max(8, Math.round(fullRaceLaps(def) * fraction));
+  const laps = raceLaps(def, fraction);
   const seed = raceSeed(career, round);
-  const weather = generateWeather(seed, def.rainChance ?? 0, laps * geoms.get(def.id)!.refLap * 1.08);
+  const weather = raceWeather(geoms.get(def.id) ?? new Track(def), laps, seed);
   const grid = runQualifying(def, teams, seed, { playerTeamId: career.playerTeamId, difficulty }).grid;
   const sim = new RaceSim({ track: def, teams, grid, laps, seed, playerTeamId: career.playerTeamId, weather, difficulty });
   const rivals = sim.cars.filter((c) => !c.isPlayer);
@@ -101,10 +98,10 @@ function raceOnce(career: Career): Career {
   if (wet) calls.wetRivalRaces += rivals.length;
   sim.start();
   while (sim.phase !== 'finished') {
-    sim.step(0.1);
+    sim.step(STEP_S);
     if (!wet) continue;
     const wanted = bestClass(sim.wetness);
-    for (const car of rivals) if (car.status === 'running' && tyreClass(car.tyre.compound) !== wanted) calls.wrongTyreSeconds += 0.1;
+    for (const car of rivals) if (car.status === 'running' && tyreClass(car.tyre.compound) !== wanted) calls.wrongTyreSeconds += STEP_S;
   }
   for (const team of teams) {
     if (team.id === career.playerTeamId) continue;
@@ -117,7 +114,7 @@ function raceOnce(career: Career): Career {
   return deliverProjects(settleRace(recordRace(career, sim.totalLaps, rows, teams)).career).career;
 }
 
-const perf = (t: TeamDef) => (t.car.power + t.car.aero + t.car.chassis) / 3;
+const perf = (t: TeamDef) => carOverall(t.car);
 
 interface SeasonLine {
   place: number;
@@ -147,7 +144,9 @@ function play(teamId: string, policy: Policy, seed: number): SeasonLine[] {
     const place = teamStandings(career.results, teams).findIndex((t) => t.teamId === teamId) + 1;
     const perfs = teams.map(perf);
     const wins = career.results.filter((r) => r.rows.find((row) => row.position === 1)?.carId.startsWith(`${teamId}:`)).length;
-    lines.push({ place, balance: career.finance.balance, car: perf(teams.find((t) => t.id === teamId)!), spread: Math.max(...perfs) - Math.min(...perfs), hits, wins });
+    const mine = teams.find((t) => t.id === teamId);
+    if (!mine) throw new Error(`No team ${teamId}`);
+    lines.push({ place, balance: career.finance.balance, car: perf(mine), spread: Math.max(...perfs) - Math.min(...perfs), hits, wins });
     career = { ...career, season: career.season + 1, roundsBefore: career.roundsBefore + career.results.length, results: [], development: carryOver(career.development) };
   }
   return lines;

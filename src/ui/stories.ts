@@ -359,7 +359,7 @@ function mergePlace(a: Story, b: Story): Story {
       : delta > 0
         ? `${code} gains ${delta === 1 ? 'a place' : `${delta} places`}, now P${pos}`
         : `${code} drops ${delta === -1 ? 'a place' : `${-delta} places`}, now P${pos}`;
-  return { ...b, delta, headline, carIds: b.carIds };
+  return { ...b, delta, headline };
 }
 
 /** Picks what the strip shows, from timestamps on the story clock. */

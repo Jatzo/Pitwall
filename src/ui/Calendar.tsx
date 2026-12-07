@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { fullRaceLaps, trackById } from '../data/tracks.ts';
+import { trackById } from '../data/tracks.ts';
+import { referenceRaceLaps } from '../engine/race.ts';
 import { ordinal } from '../engine/format.ts';
 import { Track } from '../engine/track.ts';
 import type { TrackDef } from '../engine/track.ts';
@@ -30,7 +31,6 @@ function passingWord(def: TrackDef): string {
   if (def.overtakingDifficulty < 1.25) return 'Medium';
   return 'Hard';
 }
-
 
 /** The season's rounds in order, with what each circuit asks of a team and how finished rounds went. */
 export function Calendar({ career, teams, onBack, replays, onReplay }: Props) {
@@ -69,7 +69,7 @@ export function Calendar({ career, teams, onBack, replays, onReplay }: Props) {
                 <div className="calendar-facts">
                   <span><b className="num">{(track.length / 1000).toFixed(2)}</b> km</span>
                   <span><b className="num">{track.refAvgKph.toFixed(0)}</b> km/h average</span>
-                  <span><b className="num">{fullRaceLaps(def)}</b> laps at full distance</span>
+                  <span><b className="num">{referenceRaceLaps(def)}</b> laps at full distance</span>
                   <span>Tyre wear <b>{tyreWord(def)}</b></span>
                   <span>Passing <b>{passingWord(def)}</b></span>
                 </div>
