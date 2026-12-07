@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { defaultTeams } from '../data/teams.ts';
 import { TRACKS } from '../data/tracks.ts';
-import { rejoinEstimate, setStopLap, tyreWearRate } from './insights.ts';
+import { analysePlan, rejoinEstimate, setStopLap, tyreWearRate } from './insights.ts';
 import { runQualifying } from './qualifying.ts';
 import { RaceSim } from './race.ts';
 import { TUNING } from './tuning.ts';
@@ -86,5 +86,16 @@ describe('moving a planned stop', () => {
   it('leaves the plan alone when no lap is left to stop on, or the lap is not a number', () => {
     assert.equal(setStopLap(plan, 0, 27, 29, 28), plan);
     assert.equal(setStopLap(plan, 0, Number.NaN, 1, 29), plan);
+  });
+});
+
+describe('plan warnings', () => {
+  it('name a stint by the lap it starts on, so they point at the right stop whatever order the stops are listed in', () => {
+    const rates = { S: 0.1, M: 0.066, H: 0.03, I: 0.05, W: 0.05 };
+    const plan: StrategyPlan = { startCompound: 'S', stops: [{ lap: 19, compound: 'H' }, { lap: 4, compound: 'M' }] };
+    assert.deepEqual(analysePlan(plan, 20, rates).warnings, [
+      'The medium stint from lap 5 is too long: the tyres will be gone around 99% wear.',
+      'The stint from lap 20 is only 1 lap long.',
+    ]);
   });
 });

@@ -151,9 +151,9 @@ export function analysePlan(
   if (used.size < 2) warnings.push(`Use at least two different compounds or take a +${TUNING.compoundRulePenalty}s penalty.`);
   stints.forEach((s, i) => {
     if (s.endWear > WEAR_LIMIT) {
-      warnings.push(`Stint ${i + 1} (${COMPOUNDS[s.compound].name}) is too long: the tyres will be gone around ${Math.round(s.endWear * 100)}% wear.`);
+      warnings.push(`The ${COMPOUNDS[s.compound].name.toLowerCase()} stint from lap ${s.fromLap} is too long: the tyres will be gone around ${Math.round(s.endWear * 100)}% wear.`);
     }
-    if (i > 0 && s.laps < 3) warnings.push(`Stint ${i + 1} is only ${s.laps} laps long.`);
+    if (i > 0 && s.laps < 3) warnings.push(`The stint from lap ${s.fromLap} is only ${s.laps} ${s.laps === 1 ? 'lap' : 'laps'} long.`);
   });
   for (let i = 1; i < stops.length; i++) {
     if (stops[i].lap === stops[i - 1].lap) warnings.push('Two stops are planned on the same lap.');

@@ -30,7 +30,7 @@ Pitwall is a real-time race simulation that has to be deterministic, plausible a
 - **State and saves:** versioned saves. A milestone 4 save moves up once and stays as a backup, and a save the game cannot read is reported on the menu and kept until the player chooses to replace it.
 - **React architecture:** a fixed 0.1 s step inside an animation loop, pausing on the exact step.
 - **3D graphics:** a three.js race camera built from the same track and scenery data as the 2D map, loaded only when it is switched on, with every frame drawn from its inputs alone.
-- **Testing and CI:** 373 tests, with GitHub Actions running typecheck, lint, test, build and deploy.
+- **Testing and CI:** 405 tests, with GitHub Actions running typecheck, lint, test, build and deploy.
 - **Accessibility:** a keyboard-operable timing tower, ARIA meters and dialogs.
 
 ## What is in the game
