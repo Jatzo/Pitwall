@@ -50,7 +50,7 @@ export function CompoundSelect({
 
 /**
  * A stop's lap. What is typed stays as typed until the box is left (or Enter is pressed), so a lap can be typed
- * one digit at a time; only then is it held to the race and the stops put in order. A step from the arrows or
+ * one digit at a time; only then is it held to the race. A step from the arrows or
  * the spinner applies at once. If the stop's lap changes while text is typed (in a race, a stop made shifts
  * the rest up a row), the typed text is dropped, so it never lands on another stop.
  */
@@ -103,15 +103,7 @@ export function PlanEditor({ plan, totalLaps, rates, onChange, lockStart, opts, 
   };
 
   return (
-    <div
-      className="stack"
-      style={{ gap: 10 }}
-      // A button pressed with a lap still being typed keeps the focus in the lap box, so the typed lap does not
-      // re-sort the stops between the press and the click and send the click to a different stop.
-      onMouseDown={(e) => {
-        if (e.target instanceof Element && e.target.closest('button')) e.preventDefault();
-      }}
-    >
+    <div className="stack" style={{ gap: 10 }}>
       <div className="stint" aria-label="Stint overview">
         {report.stints.map((s, i) => (
           <div key={i} style={{ flex: Math.max(s.laps, 0.5) / span, background: COMPOUNDS[s.compound].color }} title={`${COMPOUNDS[s.compound].name}: laps ${s.fromLap}-${s.toLap}`}>
@@ -132,22 +124,26 @@ export function PlanEditor({ plan, totalLaps, rates, onChange, lockStart, opts, 
         </span>
       </div>
 
-      {plan.stops.map((s, i) => (
-        <div className="row wrap" key={i}>
-          <span className="muted" style={{ width: 52 }}>Stop {i + 1}</span>
-          <label className="row" style={{ gap: 4 }}>
-            <span className="muted small">lap</span>
-            <LapField lap={s.lap} min={minStopLap} max={maxStopLap} onCommit={(lap) => onChange(setStopLap(plan, i, lap, minStopLap, maxStopLap))} />
-          </label>
-          <CompoundSelect value={s.compound} onChange={(c) => setCompound(i, c)} />
-          <span className="muted num small">
-            {report.stints[i + 1] ? `${report.stints[i + 1].laps} laps, ~${Math.round(report.stints[i + 1].endWear * 100)}%` : ''}
-          </span>
-          <button className="btn small" type="button" onClick={() => onChange({ ...plan, stops: plan.stops.filter((_, k) => k !== i) })} aria-label={`Remove stop ${i + 1}`}>
-            Remove
-          </button>
-        </div>
-      ))}
+      {plan.stops.map((s, i) => {
+        // The stint after this stop: the stints run in lap order, the first of two stops on one lap first.
+        const after = report.stints[1 + plan.stops.filter((o, k) => o.lap < s.lap || (o.lap === s.lap && k < i)).length];
+        return (
+          <div className="row wrap" key={i}>
+            <span className="muted" style={{ width: 52 }}>Stop {i + 1}</span>
+            <label className="row" style={{ gap: 4 }}>
+              <span className="muted small">lap</span>
+              <LapField lap={s.lap} min={minStopLap} max={maxStopLap} onCommit={(lap) => onChange(setStopLap(plan, i, lap, minStopLap, maxStopLap))} />
+            </label>
+            <CompoundSelect value={s.compound} onChange={(c) => setCompound(i, c)} />
+            <span className="muted num small">
+              {after ? `${after.laps} laps, ~${Math.round(after.endWear * 100)}%` : ''}
+            </span>
+            <button className="btn small" type="button" onClick={() => onChange({ ...plan, stops: plan.stops.filter((_, k) => k !== i) })} aria-label={`Remove stop ${i + 1}`}>
+              Remove
+            </button>
+          </div>
+        );
+      })}
 
       <div className="row wrap">
         <button className="btn small" type="button" onClick={addStop} disabled={plan.stops.length >= 4 || minStopLap > maxStopLap}>

@@ -55,6 +55,21 @@ describe('fingerprint', () => {
     assert.equal(hashString(parts.join('\n')), 2538606564);
   });
 
+  it('runs a player plan of two stops in lap order, from the start and sent in the race, the same as before', () => {
+    const teams = defaultTeams();
+    const parts = TRACKS.slice(0, 3).map((track, t) => {
+      const seed = 301 + t;
+      const grid = runQualifying(track, teams, seed, { playerTeamId: 'cobalt' }).grid;
+      const strategies = { 'cobalt:1': { startCompound: 'S' as const, stops: [{ lap: 5, compound: 'M' as const }, { lap: 11, compound: 'H' as const }] } };
+      const orders: CommandLog = [
+        { t: 60, cmd: { type: 'plan', carId: 'cobalt:0', plan: { startCompound: 'M', stops: [{ lap: 4, compound: 'H' }, { lap: 10, compound: 'S' }] } } },
+      ];
+      const sim = replayRace({ track, teams, grid, laps: 16, seed, playerTeamId: 'cobalt', strategies }, orders);
+      return sim.cars.map((c) => [c.id, c.status, c.stops.map((s) => `${s.lap}${s.compound}`).join('.')].join(':')).join('|');
+    });
+    assert.equal(hashString(parts.join('\n')), 3374643339);
+  });
+
   it('draws the same rain over every race length as before', () => {
     const parts: string[] = [];
     for (let seed = 1; seed <= 60; seed++) {

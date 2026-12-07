@@ -134,6 +134,15 @@ export function planStrategy(ctx: PlanContext): StrategyPlan {
   return { startCompound: best.seq[0], stops };
 }
 
+/** The plan's next stop: the one with the earliest lap, the first of them on a tie. -1 when no stop is left. */
+export function nextStopIndex(plan: StrategyPlan): number {
+  let next = -1;
+  plan.stops.forEach((s, i) => {
+    if (next < 0 || s.lap < plan.stops[next].lap) next = i;
+  });
+  return next;
+}
+
 /** Shift stop laps by a little so rival teams do not all pit on the same lap. */
 export function jitterStops(
   plan: StrategyPlan,

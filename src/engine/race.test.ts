@@ -230,6 +230,52 @@ describe('race simulation', () => {
     assert.equal(car.penaltySeconds, 0, 'two compounds were used so no penalty');
   });
 
+  describe('a plan whose stops are listed out of lap order', () => {
+    const teams = defaultTeams();
+    const playerTeam = teams[3];
+    const id = carId(playerTeam, 0);
+    const inOrder = [{ lap: 6, compound: 'H' as const }, { lap: 14, compound: 'M' as const }];
+    const reversed = [inOrder[1], inOrder[0]];
+    /** The player's first car's stops, with `stops` as its plan from the start or, with `atLap`, sent on that lap. */
+    const stopsMade = (stops: typeof inOrder, atLap?: number) =>
+      withTuning({ incidentsPerRace: 0, failureAtZeroReliability: 0 }, () => {
+        const plan = { startCompound: 'M' as const, stops };
+        const s = makeSim({
+          seed: 5,
+          laps: 20,
+          playerTeamId: playerTeam.id,
+          strategies: { [id]: atLap === undefined ? plan : { startCompound: 'M', stops: [] }, [carId(playerTeam, 1)]: { startCompound: 'M', stops: [] } },
+        });
+        s.start();
+        if (atLap !== undefined) {
+          while (s.carById(id)!.lap < atLap) s.step(DT);
+          s.command({ type: 'plan', carId: id, plan });
+        }
+        while (s.phase !== 'finished') s.step(DT);
+        return s.carById(id)!.stops.map((p) => `${p.lap}${p.compound}`);
+      });
+
+    it('takes the stops in lap order, as the same plan listed in order', () => {
+      assert.deepEqual(stopsMade(reversed), ['6H', '14M']);
+      assert.deepEqual(stopsMade(reversed), stopsMade(inOrder));
+    });
+
+    it('does the same for a plan sent in the race', () => {
+      assert.deepEqual(stopsMade(reversed, 2), ['6H', '14M']);
+    });
+
+    it('counts a stop made early for the next stop’s tyre as that stop, leaving the others', () => {
+      const s = makeSim({ seed: 5, laps: 20, playerTeamId: playerTeam.id, strategies: { [id]: { startCompound: 'M', stops: [{ lap: 14, compound: 'H' }, { lap: 6, compound: 'S' }] } } });
+      s.start();
+      s.command({ type: 'pit', carId: id, compound: 'S' });
+      const car = s.carById(id)!;
+      while (car.stops.length === 0 && s.phase !== 'finished') s.step(DT);
+      while (car.status === 'pitLane') s.step(DT);
+      assert.equal(car.stops[0].compound, 'S');
+      assert.deepEqual(car.plan.stops, [{ lap: 14, compound: 'H' }]);
+    });
+  });
+
   it('penalises finishing a dry race on a single compound', () => {
     const teams = defaultTeams();
     const playerTeam = teams[0];

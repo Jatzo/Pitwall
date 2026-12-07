@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { defaultTeams } from '../data/teams.ts';
 import { TRACKS } from '../data/tracks.ts';
 import { RaceSim, referenceRaceLaps } from './race.ts';
-import { planStrategy } from './strategy.ts';
+import { nextStopIndex, planStrategy } from './strategy.ts';
 import { COMPOUNDS, bestClass, tyrePenalty, weatherPenalty, wetWearFactor } from './tyres.ts';
 import type { Compound, StrategyPlan } from './types.ts';
 
@@ -107,5 +107,13 @@ describe('strategy planner', () => {
     const harsh = planStrategy({ ...base, wearRates: { S: 0.09, M: 0.055, H: 0.04, I: 0.03, W: 0.025 } });
     assert.ok(harsh.stops.length >= gentle.stops.length);
     assert.ok(harsh.stops.length >= 2);
+  });
+});
+
+describe('next planned stop', () => {
+  it('is the stop with the earliest lap, the first listed on a tie, and none for an empty plan', () => {
+    assert.equal(nextStopIndex({ startCompound: 'M', stops: [{ lap: 14, compound: 'H' }, { lap: 6, compound: 'S' }] }), 1);
+    assert.equal(nextStopIndex({ startCompound: 'M', stops: [{ lap: 9, compound: 'H' }, { lap: 9, compound: 'S' }] }), 0);
+    assert.equal(nextStopIndex({ startCompound: 'M', stops: [] }), -1);
   });
 });

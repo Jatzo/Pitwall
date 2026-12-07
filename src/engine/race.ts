@@ -12,7 +12,7 @@
 
 import { formatLap } from './format.ts';
 import { Rng, mixSeed } from './rng.ts';
-import { jitterStops, planStrategy } from './strategy.ts';
+import { jitterStops, nextStopIndex, planStrategy } from './strategy.ts';
 import type { PlanContext, WearRates } from './strategy.ts';
 import { Track } from './track.ts';
 import type { TrackDef } from './track.ts';
@@ -931,7 +931,7 @@ export class RaceSim {
     const inProgress = car.lap + 1;
     if (inProgress >= this.totalLaps) return;
     let compound: Compound | null = car.pitRequest;
-    const next = car.plan.stops[0];
+    const next = car.plan.stops[nextStopIndex(car.plan)];
     if (compound === null && next && inProgress >= next.lap) {
       // Rival teams fit what the conditions call for, not the dry plan, once rain is about.
       const aiCar = !car.isPlayer || car.auto;
@@ -997,7 +997,8 @@ export class RaceSim {
   }
 
   private completeStop(car: CarState, ps: PitState): void {
-    const wasPlanned = car.plan.stops.length > 0 && car.plan.stops[0].compound === ps.compound;
+    const nextIndex = nextStopIndex(car.plan);
+    const wasPlanned = nextIndex >= 0 && car.plan.stops[nextIndex].compound === ps.compound;
     car.tyre = { compound: ps.compound, wear: 0, ageLaps: 0 };
     if (!car.usedCompounds.includes(ps.compound)) car.usedCompounds.push(ps.compound);
     car.damage = 0;
@@ -1012,7 +1013,7 @@ export class RaceSim {
     if (tyreClass(ps.compound) !== 'slick') {
       car.plan = { startCompound: ps.compound, stops: [] };
     } else if (wasPlanned) {
-      car.plan.stops.shift();
+      car.plan.stops.splice(nextIndex, 1);
     } else {
       const ctx = this.planContext(car, ps.compound, 0);
       car.plan = planStrategy(
@@ -1154,7 +1155,7 @@ export class RaceSim {
   private aiLapStart(car: CarState): void {
     const remaining = this.totalLaps - car.lap;
     const wear = car.tyre.wear;
-    const next = car.plan.stops[0];
+    const next = car.plan.stops[nextStopIndex(car.plan)];
 
     // Pace and engine modes.
     const order = this.standings();

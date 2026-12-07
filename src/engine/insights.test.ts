@@ -70,16 +70,16 @@ describe('tyre wear readout', () => {
 describe('moving a planned stop', () => {
   const plan: StrategyPlan = { startCompound: 'M', stops: [{ lap: 10, compound: 'H' }, { lap: 20, compound: 'S' }] };
 
-  it('puts the stops back in lap order when one is moved past another', () => {
+  it('leaves the stops in the order they are listed when one is moved past another', () => {
     assert.deepEqual(setStopLap(plan, 0, 25, 1, 29).stops, [
-      { lap: 20, compound: 'S' },
       { lap: 25, compound: 'H' },
+      { lap: 20, compound: 'S' },
     ]);
   });
 
   it('holds a stop to the laps that can still be planned, on a whole lap', () => {
     assert.equal(setStopLap(plan, 1, 99, 1, 29).stops[1].lap, 29);
-    assert.deepEqual(setStopLap(plan, 1, 0, 5, 29).stops[0], { lap: 5, compound: 'S' });
+    assert.deepEqual(setStopLap(plan, 1, 0, 5, 29).stops[1], { lap: 5, compound: 'S' });
     assert.equal(setStopLap(plan, 0, 12.6, 1, 29).stops[0].lap, 13);
   });
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { rejoinEstimate } from '../engine/insights.ts';
 import type { RaceSim } from '../engine/race.ts';
+import { nextStopIndex } from '../engine/strategy.ts';
 import { TUNING } from '../engine/tuning.ts';
 import { COMPOUNDS, PIT_COMPOUNDS, bestClass, tyreClass } from '../engine/tyres.ts';
 import type { RaceCommand } from '../engine/types.ts';
@@ -48,7 +49,7 @@ export function DecisionPrompt({ sim, moment, dispatch, onResume }: Props) {
       </p>
       {cars.map((car) => {
         const position = sim.standings().indexOf(car) + 1;
-        const next = car.plan.stops[0];
+        const next = car.plan.stops[nextStopIndex(car.plan)];
         const rejoin = rejoinEstimate(sim, car, TUNING.pitLossPlan);
         return (
           <div key={car.id} className="decision-car">
