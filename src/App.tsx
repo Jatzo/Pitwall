@@ -1,21 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { trackById } from './data/tracks.ts';
 import { carOverall } from './data/teams.ts';
-import { scoreRace } from './engine/scoring.ts';
 import type { ScoredRow } from './engine/scoring.ts';
 import type { RaceConfig, RaceSim } from './engine/race.ts';
 import type { CommandLog } from './engine/replay.ts';
 import type { Difficulty, TeamDef } from './engine/types.ts';
 import { clearCareer, isSaveKey, loadCareer, loadTeams, resetTeams, saveCareer, saveTeams } from './state/storage.ts';
 import { clearRace, loadRace, resumeRace, saveRace } from './state/raceSave.ts';
-import { checkReplay, clearReplays, loadReplay, replayConfig, replayRecord, replayRounds, saveReplay } from './state/replays.ts';
-import { deliverProjects, startProject } from './state/development.ts';
+import { checkReplay, clearReplays, loadReplay, replayConfig, replayRounds } from './state/replays.ts';
+import { startProject } from './state/development.ts';
 import { effectiveTeams } from './state/effectiveTeams.ts';
-import { settleRace } from './state/finance.ts';
 import { startNextSeason } from './state/contracts.ts';
 import { chooseSponsor } from './state/sponsors.ts';
-import { isSeasonOver, newCareer, recordRace } from './state/season.ts';
+import { keepRound, roundRace, settleRound } from './state/round.ts';
+import type { RaceChoice } from './state/round.ts';
+import { isSeasonOver, newCareer } from './state/season.ts';
 import type { Career } from './state/season.ts';
 import { Calendar } from './ui/Calendar.tsx';
 import { RaceScreen } from './ui/RaceScreen.tsx';
@@ -27,7 +26,7 @@ import { TeamEditor } from './ui/TeamEditor.tsx';
 import { TeamHQ } from './ui/TeamHQ.tsx';
 import { TeamLogo } from './ui/TeamLogo.tsx';
 import { WeekendHub } from './ui/WeekendHub.tsx';
-import type { RaceSetup, WeekendDraft } from './ui/WeekendHub.tsx';
+import type { WeekendDraft } from './ui/WeekendHub.tsx';
 import { cssVar } from './ui/colour.ts';
 import { DIFFICULTY_LEVELS, difficultyName } from './ui/difficulty.ts';
 import jatzoMark from './assets/jatzo-mark.png';
@@ -215,24 +214,13 @@ export function App() {
     saveTeams(next);
   };
 
-  const startRace = (setup: RaceSetup) => {
+  const startRace = (choice: RaceChoice) => {
     if (!career) return;
-    const config: RaceConfig = {
-      track: trackById(setup.trackId),
-      teams: racing,
-      grid: setup.grid,
-      laps: setup.laps,
-      seed: setup.seed,
-      playerTeamId: career.playerTeamId,
-      strategies: setup.plans,
-      weather: setup.weather,
-      difficulty: career.difficulty,
-    };
     setWeekend(null);
-    setScreen({ name: 'race', config, key: Date.now() });
+    setScreen({ name: 'race', config: roundRace(career, teams, choice), key: Date.now() });
   };
 
-  // Every change to the career is saved at once: a finished race and every decision in Team HQ.
+  // Every decision in Team HQ and at the end of a season is saved at once; a finished race is kept by keepRound.
   const commit = (next: Career) => {
     setCareer(next);
     keepCareer(next);
@@ -240,14 +228,11 @@ export function App() {
 
   const finishRace = (sim: RaceSim) => {
     if (!career || screen.name !== 'race') return;
-    clearRace();
-    const round = career.results.length;
-    const rows = scoreRace(sim.results(), sim.fastestLap?.carId ?? null);
-    const next = deliverProjects(settleRace(recordRace(career, sim.totalLaps, rows, racing)).career).career;
-    // The career is written first, so a full store loses the replay and never the season.
-    commit(next);
-    const replayKept = saveReplay(next, replayRecord(screen.config, sim, round));
-    setScreen({ name: 'results', rows, trackId: sim.track.def.id, laps: sim.totalLaps, charts: raceCharts(sim, career.playerTeamId), round, replayKept });
+    const settled = settleRound(career, screen.config, sim);
+    const kept = keepRound(settled);
+    setCareer(settled.career);
+    setUnsaved(!kept.careerKept);
+    setScreen({ name: 'results', rows: settled.rows, trackId: sim.track.def.id, laps: sim.totalLaps, charts: raceCharts(sim, career.playerTeamId), round: settled.replay.round, replayKept: kept.replayKept });
   };
 
   const watchReplay = (round: number, back: Screen) => {

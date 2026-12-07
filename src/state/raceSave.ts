@@ -10,6 +10,7 @@ import { hashString } from '../engine/rng.ts';
 import type { TeamDef } from '../engine/types.ts';
 import { raceLog, replayConfig } from './replays.ts';
 import type { RaceLog } from './replays.ts';
+import { currentRound, sameSeason } from './season.ts';
 import type { Career } from './season.ts';
 import { browserStorage, readJson, remove, writeText } from './store.ts';
 import type { KeyValue } from './store.ts';
@@ -35,9 +36,6 @@ export function raceCheck(sim: RaceSim): number {
   return hashString(`${sim.time.toFixed(3)}/${Math.round(lead?.dist ?? 0)}/${cars}`);
 }
 
-/** The round this career is on, as the race will be scored. */
-const roundOf = (career: Career) => career.results.length;
-
 /**
  * Saves the race; false if it could not be kept. Never makes room by clearing anything else. A race at the
  * flag is kept too, until its result is taken into the career, so a page closed on the finish comes back to it.
@@ -47,7 +45,7 @@ export function saveRace(career: Career, config: RaceConfig, sim: RaceSim, steps
     version: 1,
     careerSeed: career.seed,
     season: career.season,
-    record: raceLog(config, sim, roundOf(career)),
+    record: raceLog(config, sim, currentRound(career)),
     steps,
     check: raceCheck(sim),
   };
@@ -58,7 +56,7 @@ export function saveRace(career: Career, config: RaceConfig, sim: RaceSim, steps
 export function loadRace(career: Career, kv: KeyValue | null = browserStorage()): RaceSave | null {
   const save = readJson<RaceSave>(RACE_KEY, kv);
   if (!save || save.version !== 1 || !save.record || !Array.isArray(save.record.commands) || !Number.isInteger(save.steps)) return null;
-  return save.careerSeed === career.seed && save.season === career.season && save.record.round === roundOf(career) ? save : null;
+  return sameSeason(career, save) && save.record.round === currentRound(career) ? save : null;
 }
 
 export function clearRace(kv: KeyValue | null = browserStorage()): void {

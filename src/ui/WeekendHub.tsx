@@ -1,17 +1,14 @@
 import { useMemo } from 'react';
-import { trackById } from '../data/tracks.ts';
 import { formatLap } from '../engine/format.ts';
 import { wearRatesFor } from '../engine/insights.ts';
-import { runQualifying } from '../engine/qualifying.ts';
 import type { QualifyingResult } from '../engine/qualifying.ts';
-import { RaceSim, raceDurationS, raceLaps, raceWeather } from '../engine/race.ts';
-import { Track } from '../engine/track.ts';
-import type { TrackDef } from '../engine/track.ts';
-import { PIT_COMPOUNDS, bestClass } from '../engine/tyres.ts';
+import { raceDurationS } from '../engine/race.ts';
+import { PIT_COMPOUNDS } from '../engine/tyres.ts';
 import { RAIN_THRESHOLD, forecast, rainAt } from '../engine/weather.ts';
-import type { WeatherTimeline } from '../engine/weather.ts';
 import type { StrategyPlan, TeamDef } from '../engine/types.ts';
 import { AREAS } from '../state/development.ts';
+import { qualifyRound, roundSetup } from '../state/round.ts';
+import type { RaceChoice } from '../state/round.ts';
 import { currentRound, raceSeed } from '../state/season.ts';
 import type { Career } from '../state/season.ts';
 import { PlanEditor } from './PlanEditor.tsx';
@@ -22,21 +19,12 @@ import { cssVar } from './colour.ts';
 import { formatMoney } from './money.ts';
 import { difficultyName } from './difficulty.ts';
 
-export interface RaceSetup {
-  trackId: string;
-  laps: number;
-  grid: string[];
-  plans: Record<string, StrategyPlan>;
-  seed: number;
-  weather: WeatherTimeline;
-}
-
 /**
  * The choices made on the hub before a race. The app holds them, so they outlast a trip to Team HQ or the
  * calendar. They belong to one round and one grid, and are dropped when either changes.
  */
 export interface WeekendDraft {
-  /** The round's race seed, which is different for every round of every career. */
+  /** The round's race seed. A new career or a save from another tab also clears the draft. */
   seed: number;
   gridKey: string;
   pct: number;
@@ -49,7 +37,7 @@ interface Props {
   teams: TeamDef[];
   draft: WeekendDraft | null;
   onDraft: (draft: WeekendDraft) => void;
-  onStart: (setup: RaceSetup) => void;
+  onStart: (choice: RaceChoice) => void;
   onCalendar: () => void;
   onHQ: () => void;
 }
@@ -61,23 +49,11 @@ const LENGTHS = [
   { pct: 1, label: 'Full distance' },
 ];
 
-/** The plan the strategist suggests for each of the team's cars: wet tyres and no stops if it rains at the start. */
-function suggestedPlans(trackDef: TrackDef, team: TeamDef, laps: number, weather: WeatherTimeline): Record<string, StrategyPlan> {
-  const startRain = rainAt(weather, 0);
-  const plan = (i: 0 | 1): StrategyPlan =>
-    startRain > RAIN_THRESHOLD
-      ? { startCompound: bestClass(Math.min(1, startRain * 1.2)) === 'wet' ? 'W' : 'I', stops: [] }
-      : RaceSim.suggestPlan(trackDef, team, team.drivers[i], laps, null);
-  return { [`${team.id}:0`]: plan(0), [`${team.id}:1`]: plan(1) };
-}
-
 const DEFAULT_PCT = 0.35;
 
 export function WeekendHub({ career, teams, draft, onDraft, onStart, onCalendar, onHQ }: Props) {
   const round = currentRound(career);
-  const trackDef = trackById(career.calendar[round]);
   const playerTeam = teams.find((t) => t.id === career.playerTeamId) ?? teams[0];
-  const geom = useMemo(() => new Track(trackDef), [trackDef]);
   const seed = raceSeed(career, round);
 
   // The weekend starts afresh when the round or the grid itself changes: an edited team, a signed driver or
@@ -85,32 +61,29 @@ export function WeekendHub({ career, teams, draft, onDraft, onStart, onCalendar,
   const gridKey = teams.map((t) => `${t.id}:${t.drivers.map((d) => d.id).join('+')}:${AREAS.map((a) => t.car[a]).join(',')}`).join('|');
   const kept = draft && draft.seed === seed && draft.gridKey === gridKey ? draft : null;
   const pct = kept?.pct ?? DEFAULT_PCT;
-  const laps = raceLaps(trackDef, pct);
   const quali = kept?.quali ?? null;
+  const setup = useMemo(() => roundSetup(career, teams, pct), [career, teams, pct]);
+  const { track: trackDef, geom, laps, weather } = setup;
 
   const rainChance = trackDef.rainChance ?? 0;
   const durationS = raceDurationS(geom, laps);
-  const weather = useMemo(() => raceWeather(geom, laps, seed), [geom, laps, seed]);
   const wetStart = rainAt(weather, 0) > RAIN_THRESHOLD;
   const outlook = forecast(weather, seed, rainChance, 0, 4, durationS / 4);
-  const suggested = useMemo(() => suggestedPlans(trackDef, playerTeam, laps, weather), [trackDef, playerTeam, laps, weather]);
+  const suggested = setup.plans;
   const plans = kept?.plans ?? suggested;
 
   const update = (patch: Partial<WeekendDraft>) => onDraft({ seed, gridKey, pct, quali, plans, ...patch });
-  const setPct = (next: number) => {
-    const nextLaps = raceLaps(trackDef, next);
-    update({ pct: next, plans: suggestedPlans(trackDef, playerTeam, nextLaps, raceWeather(geom, nextLaps, seed)) });
-  };
+  const setPct = (next: number) => update({ pct: next, plans: roundSetup(career, teams, next).plans });
   const setPlan = (id: string, plan: StrategyPlan) => update({ plans: { ...plans, [id]: plan } });
 
   const byId = new Map<string, { team: TeamDef; name: string }>();
   for (const team of teams) team.drivers.forEach((d, i) => byId.set(`${team.id}:${i}`, { team, name: d.name }));
 
-  const runQuali = () => update({ quali: runQualifying(trackDef, teams, seed, { playerTeamId: career.playerTeamId, difficulty: career.difficulty }) });
+  const runQuali = () => update({ quali: qualifyRound(career, teams) });
 
   const start = () => {
     if (!quali) return;
-    onStart({ trackId: trackDef.id, laps, grid: quali.grid, plans, seed, weather });
+    onStart({ pct, grid: quali.grid, plans });
   };
 
   return (

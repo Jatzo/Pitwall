@@ -10,6 +10,7 @@ import {
   raceSeed,
   recordRace,
   roundSummary,
+  sameSeason,
   teamStandings,
 } from './season.ts';
 import type { Career } from './season.ts';
@@ -119,5 +120,14 @@ describe('season', () => {
   it('reports no best finish when both player cars retire', () => {
     const c = recordRace(newCareer('cobalt', teams, 1), 10, [row('aurora:0', 1, 25), row('cobalt:0', 19, 0, false), row('cobalt:1', 20, 0, false)], teams);
     assert.equal(roundSummary(c.results[0], 'cobalt').playerBest, null);
+  });
+});
+
+describe('season match', () => {
+  it('matches only saves from this career and this season', () => {
+    const c = newCareer('cobalt', defaultTeams(), 5);
+    assert.equal(sameSeason(c, { careerSeed: 5, season: 1 }), true);
+    assert.equal(sameSeason(c, { careerSeed: 6, season: 1 }), false);
+    assert.equal(sameSeason(c, { careerSeed: 5, season: 2 }), false);
   });
 });

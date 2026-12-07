@@ -1,6 +1,6 @@
 /**
  * Balance check for the management layer: `npm run season -- --seasons 3 --seeds 3`.
- * Plays whole careers headless, set up as the weekend hub sets up a race, for
+ * Plays whole careers headless, each round set up as the weekend hub sets it up, for
  * a few teams with two policies: one that buys the most lap time per pound,
  * and one that never spends. Both sign the same sponsor tier each season. It
  * prints each team's championship place by season, its money, the gap between
@@ -15,20 +15,17 @@
 
 import { defaultTeams } from '../src/data/teams.ts';
 import { SEASON_CALENDAR, trackById } from '../src/data/tracks.ts';
-import { runQualifying } from '../src/engine/qualifying.ts';
-import { RaceSim, raceLaps, raceWeather } from '../src/engine/race.ts';
-import { scoreRace } from '../src/engine/scoring.ts';
-import { Track } from '../src/engine/track.ts';
+import { RaceSim, raceLaps } from '../src/engine/race.ts';
 import { DIFFICULTY, TUNING } from '../src/engine/tuning.ts';
 import { bestClass, tyreClass } from '../src/engine/tyres.ts';
 import type { Difficulty, TeamDef } from '../src/engine/types.ts';
 import { windowHasRain } from '../src/engine/weather.ts';
-import { AREAS, carryOver, deliverProjects, projectOptions, startProject } from '../src/state/development.ts';
+import { AREAS, carryOver, projectOptions, startProject } from '../src/state/development.ts';
 import type { Area, ProjectOption } from '../src/state/development.ts';
 import { effectiveTeams } from '../src/state/effectiveTeams.ts';
-import { settleRace } from '../src/state/finance.ts';
 import { SPONSORS, chooseSponsor, objectiveMet, sponsorOffers } from '../src/state/sponsors.ts';
-import { isSeasonOver, newCareer, raceSeed, recordRace, teamStandings } from '../src/state/season.ts';
+import { defaultRoundRace, settleRound } from '../src/state/round.ts';
+import { isSeasonOver, newCareer, teamStandings } from '../src/state/season.ts';
 import type { Career } from '../src/state/season.ts';
 import { STEP_S } from '../src/engine/replay.ts';
 import { arg, choice } from './args.ts';
@@ -45,7 +42,6 @@ const rivalPace = arg('rival-pace', 'on');
 // A measuring switch only: the game never changes this table while it runs.
 if (rivalPace === 'off') for (const level of Object.values(DIFFICULTY)) level.rivalPace = 0;
 const editor = defaultTeams();
-const geoms = new Map(SEASON_CALENDAR.map((id) => [id, new Track(trackById(id))]));
 
 // Seconds a lap for one point in each area, from the engine's own numbers, averaged over the calendar.
 const weights = SEASON_CALENDAR.map((id) => trackById(id).weights);
@@ -78,14 +74,9 @@ function buy(career: Career): Career {
 const calls = { stopGap: 0, plans: 0, wrongTyreSeconds: 0, wetRivalRaces: 0, sameLap: 0, pairs: 0 };
 
 function raceOnce(career: Career): Career {
-  const teams = effectiveTeams(editor, career);
-  const round = career.results.length;
-  const def = trackById(career.calendar[round]);
-  const laps = raceLaps(def, fraction);
-  const seed = raceSeed(career, round);
-  const weather = raceWeather(geoms.get(def.id) ?? new Track(def), laps, seed);
-  const grid = runQualifying(def, teams, seed, { playerTeamId: career.playerTeamId, difficulty }).grid;
-  const sim = new RaceSim({ track: def, teams, grid, laps, seed, playerTeamId: career.playerTeamId, weather, difficulty });
+  const config = defaultRoundRace(career, editor, fraction);
+  const { track: def, teams, laps } = config;
+  const sim = new RaceSim(config);
   const rivals = sim.cars.filter((c) => !c.isPlayer);
   for (const car of rivals) {
     const best = RaceSim.suggestPlan(def, car.team, car.driver, laps, null);
@@ -101,7 +92,7 @@ function raceOnce(career: Career): Career {
     for (const car of rivals) if (car.status === 'running' && tyreClass(car.tyre.compound) !== wanted) wrongTyreSeconds += STEP_S;
   }
   // A wet race is one with rain at any point while it ran, however long it ran.
-  if (windowHasRain(weather, 0, sim.time)) {
+  if (windowHasRain(sim.weather, 0, sim.time)) {
     calls.wetRivalRaces += rivals.length;
     calls.wrongTyreSeconds += wrongTyreSeconds;
   }
@@ -112,8 +103,7 @@ function raceOnce(career: Career): Career {
     calls.pairs++;
     if (a.stops.some((s) => b.stops.some((t) => t.lap === s.lap))) calls.sameLap++;
   }
-  const rows = scoreRace(sim.results(), sim.fastestLap?.carId ?? null);
-  return deliverProjects(settleRace(recordRace(career, sim.totalLaps, rows, teams)).career).career;
+  return settleRound(career, config, sim).career;
 }
 
 // Unrounded, so small gains and gaps between cars show in the table.

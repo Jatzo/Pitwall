@@ -91,11 +91,11 @@ export function loadCareer(teams: readonly TeamDef[]): SaveResult {
 }
 
 /**
- * Saves the career; when storage is full, this season's replays and then the race in progress are cleared to
- * make room. False if the browser still did not keep it.
+ * Saves the career; when storage is full, the `spare` keys are cleared one at a time to make room, by default
+ * this season's replays and then the race in progress. False if the browser still did not keep it.
  */
-export function saveCareer(career: Career, kv: KeyValue | null = browserStorage()): boolean {
-  return saveWithRoom(kv, CAREER_KEY, JSON.stringify(career), [REPLAYS_KEY, RACE_KEY]);
+export function saveCareer(career: Career, kv: KeyValue | null = browserStorage(), spare: readonly string[] = [REPLAYS_KEY, RACE_KEY]): boolean {
+  return saveWithRoom(kv, CAREER_KEY, JSON.stringify(career), spare);
 }
 
 /**

@@ -12,6 +12,7 @@ import { replayRace } from '../engine/replay.ts';
 import type { CommandLog } from '../engine/replay.ts';
 import type { Difficulty, StrategyPlan, TeamDef } from '../engine/types.ts';
 import type { WeatherTimeline } from '../engine/weather.ts';
+import { sameSeason } from './season.ts';
 import type { Career } from './season.ts';
 import { browserStorage, readJson, remove, writeText } from './store.ts';
 import type { KeyValue } from './store.ts';
@@ -78,7 +79,7 @@ export function replayRecord(config: RaceConfig, sim: RaceSim, round: number): R
 /** Saves a race's replay for the career's current season. False if it could not be kept. */
 export function saveReplay(career: Career, record: ReplayRecord, kv: KeyValue | null = browserStorage()): boolean {
   const old = readStore(kv);
-  const same = old && old.careerSeed === career.seed && old.season === career.season;
+  const same = old && sameSeason(career, old);
   const store: Store = {
     version: 1,
     careerSeed: career.seed,
@@ -93,14 +94,14 @@ export function saveReplay(career: Career, record: ReplayRecord, kv: KeyValue | 
 
 export function loadReplay(career: Career, round: number, kv: KeyValue | null = browserStorage()): ReplayRecord | null {
   const store = readStore(kv);
-  if (!store || store.careerSeed !== career.seed || store.season !== career.season) return null;
+  if (!store || !sameSeason(career, store)) return null;
   return store.replays.find((r) => r.round === round) ?? null;
 }
 
 /** Rounds of the career's current season that have a replay stored. */
 export function replayRounds(career: Career, kv: KeyValue | null = browserStorage()): number[] {
   const store = readStore(kv);
-  if (!store || store.careerSeed !== career.seed || store.season !== career.season) return [];
+  if (!store || !sameSeason(career, store)) return [];
   return store.replays.map((r) => r.round);
 }
 

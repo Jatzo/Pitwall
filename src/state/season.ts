@@ -138,6 +138,11 @@ export function currentRound(career: Career): number {
   return career.results.length;
 }
 
+/** Whether something saved under this career seed and season belongs to the career's current season. */
+export function sameSeason(career: Career, saved: { careerSeed: number; season: number }): boolean {
+  return saved.careerSeed === career.seed && saved.season === career.season;
+}
+
 export function isSeasonOver(career: Career): boolean {
   return career.results.length >= career.calendar.length;
 }

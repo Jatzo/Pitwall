@@ -1,0 +1,52 @@
+[
+  {
+    "careerSeed": 77,
+    "teamId": "cobalt",
+    "pct": 0.35,
+    "trackId": "silverwood",
+    "seed": 77,
+    "laps": 20,
+    "wetStart": false,
+    "weatherHash": 488330264,
+    "plans": {
+      "cobalt:0": {
+        "startCompound": "S",
+        "stops": [
+          {
+            "lap": 7,
+            "compound": "M"
+          }
+        ]
+      },
+      "cobalt:1": {
+        "startCompound": "S",
+        "stops": [
+          {
+            "lap": 7,
+            "compound": "M"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "careerSeed": 24,
+    "teamId": "aurora",
+    "pct": 0.2,
+    "trackId": "silverwood",
+    "seed": 24,
+    "laps": 12,
+    "wetStart": true,
+    "weatherHash": 762213795,
+    "plans": {
+      "aurora:0": {
+        "startCompound": "I",
+        "stops": []
+      },
+      "aurora:1": {
+        "startCompound": "I",
+        "stops": []
+      }
+    }
+  }
+]
